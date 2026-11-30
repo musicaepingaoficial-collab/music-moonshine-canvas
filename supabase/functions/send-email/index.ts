@@ -1,5 +1,5 @@
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
-import nodemailer from "npm:nodemailer@6.9.10";
+import nodemailer from "npm:nodemailer@10.6.2";
 import { emailTemplate } from "../_shared/templates.ts";
 
 const corsHeaders = {
@@ -53,10 +53,6 @@ serve(async (req) => {
         user: SMTP_USER,
         pass: SMTP_PASS,
       },
-      // Configurações extras para evitar problemas de certificado em alguns servidores
-      tls: {
-        rejectUnauthorized: false
-      }
     });
 
     console.log(`Tentando enviar e-mail para ${to} via ${SMTP_HOST}:${SMTP_PORT}`);

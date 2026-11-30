@@ -1,6 +1,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { emailTemplate } from "../_shared/templates.ts";
+import { verifyMercadoPagoSignature } from "../_shared/mercado-pago-signature.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -33,28 +34,12 @@ async function verifyMpSignature(req: Request, paymentId: string): Promise<boole
   }
   const sigHeader = req.headers.get("x-signature") || "";
   const requestId = req.headers.get("x-request-id") || "";
-  if (!sigHeader || !requestId) return false;
-
-  const parts = Object.fromEntries(
-    sigHeader.split(",").map((kv) => kv.trim().split("=") as [string, string])
-  );
-  const ts = parts.ts;
-  const v1 = parts.v1;
-  if (!ts || !v1) return false;
-
-  const manifest = `id:${paymentId};request-id:${requestId};ts:${ts};`;
-  const key = await crypto.subtle.importKey(
-    "raw",
-    new TextEncoder().encode(secret),
-    { name: "HMAC", hash: "SHA-256" },
-    false,
-    ["sign"]
-  );
-  const sigBuf = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(manifest));
-  const computed = Array.from(new Uint8Array(sigBuf))
-    .map((b) => b.toString(16).padStart(2, "0"))
-    .join("");
-  return computed === v1;
+  return verifyMercadoPagoSignature({
+    secret,
+    paymentId,
+    requestId,
+    signatureHeader: sigHeader,
+  });
 }
 
 serve(async (req) => {
