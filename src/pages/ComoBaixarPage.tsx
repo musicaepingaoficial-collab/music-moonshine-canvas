@@ -295,7 +295,7 @@ export default function ComoBaixarPage() {
               <p className="text-muted-foreground">Assista aos vídeos na segunda aba ou entre em contato com nosso suporte.</p>
             </div>
             <a 
-              href="https://wa.me/5500000000000" 
+              href="https://wa.me/5588988226730"
               target="_blank" 
               rel="noopener noreferrer"
               className="px-6 py-2 bg-primary text-primary-foreground rounded-lg font-bold hover:bg-primary/90 transition-colors flex items-center gap-2"
