@@ -67,7 +67,7 @@ jobs:
           cp -a dist /tmp/hostinger-dist
           git checkout --orphan hostinger-deploy
           git rm -rf .
-          rm -rf dist
+          rm -rf dist node_modules
           cp -a /tmp/hostinger-dist/. .
           printf 'Source commit: %s\n' "$SOURCE_SHA" > DEPLOYMENT_SOURCE.txt
           git add --all
