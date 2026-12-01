@@ -25,7 +25,7 @@ export function ProtectedRoute() {
     return <Navigate to="/login" replace />;
   }
 
-  // Demo users are not allowed in strictly private routes
+  // Legacy anonymous/demo sessions no longer have access to the application.
   if (
     (user as any).is_anonymous ||
     (user as any).app_metadata?.demo_user === true ||

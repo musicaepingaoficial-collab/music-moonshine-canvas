@@ -142,6 +142,7 @@ export default function LandingPage() {
         .from("planos")
         .select("*")
         .eq("active", true)
+        .neq("slug", "trial")
         .order("price", { ascending: true });
       return data ?? [];
     },
@@ -358,12 +359,6 @@ export default function LandingPage() {
                   <Play className="mr-2 h-5 w-5 fill-current" />
                   QUERO ACESSAR AGORA
                 </Button>
-                <Link to="/login?intent=trial" className="sm:self-center">
-                  <Button size="lg" variant="outline" className="text-base h-14 px-6 w-full sm:w-auto border-primary/40 hover:border-primary hover:bg-primary/10">
-                    <Sparkles className="mr-2 h-5 w-5" />
-                    Experimentar grátis
-                  </Button>
-                </Link>
               </div>
 
               <div className="mt-6 flex flex-wrap items-center justify-center lg:justify-start gap-x-5 gap-y-2 text-xs sm:text-sm text-muted-foreground">
@@ -517,12 +512,9 @@ export default function LandingPage() {
               Chega disso. <span className="text-gradient-brand">A gente resolve tudo.</span>
             </p>
             <div className="mt-6 flex justify-center">
-              <Link to="/login?intent=trial" onClick={() => trackEvent("lead", { content_name: "demo_problem" })}>
-                <Button size="lg" variant="outline" className="border-primary/40 hover:border-primary hover:bg-primary/10 h-12 px-6 font-bold">
-                  <Sparkles className="mr-2 h-4 w-4" />
-                  Experimentar grátis agora
-                </Button>
-              </Link>
+              <Button size="lg" onClick={scrollToPrices} className="bg-gradient-cta h-12 px-6 font-bold">
+                Ver planos de acesso
+              </Button>
             </div>
             <ArrowRight className="h-8 w-8 text-primary mx-auto mt-4 rotate-90 animate-bounce" />
           </motion.div>
@@ -565,13 +557,9 @@ export default function LandingPage() {
           </div>
 
           <motion.div {...fadeUp} className="mt-12 text-center">
-            <Link to="/login?intent=trial" onClick={() => trackEvent("lead", { content_name: "demo_benefits" })}>
-              <Button size="lg" variant="outline" className="border-primary/40 hover:border-primary hover:bg-primary/10 h-12 px-6 font-bold">
-                <Sparkles className="mr-2 h-4 w-4" />
-                Testar grátis sem cartão
-              </Button>
-            </Link>
-            <p className="mt-3 text-xs text-muted-foreground">Acesso imediato — 5 músicas grátis para conhecer o painel</p>
+            <Button size="lg" onClick={scrollToPrices} className="bg-gradient-cta h-12 px-6 font-bold">
+              Escolher meu plano
+            </Button>
           </motion.div>
         </div>
       </section>
@@ -706,12 +694,6 @@ export default function LandingPage() {
           </div>
 
           <motion.div {...fadeUp} className="mt-12 flex flex-col sm:flex-row items-center justify-center gap-3">
-            <Link to="/login?intent=trial" onClick={() => trackEvent("lead", { content_name: "demo_social_proof" })}>
-              <Button size="lg" variant="outline" className="border-primary/40 hover:border-primary hover:bg-primary/10 h-12 px-6 font-bold">
-                <Sparkles className="mr-2 h-4 w-4" />
-                Experimentar grátis
-              </Button>
-            </Link>
             <Button size="lg" onClick={scrollToPrices} className="bg-gradient-cta hover:opacity-95 text-primary-foreground h-12 px-6 font-bold">
               Ver planos
               <ArrowRight className="ml-2 h-4 w-4" />
@@ -902,12 +884,6 @@ export default function LandingPage() {
                 <Play className="mr-2 h-5 w-5 fill-current" />
                 QUERO ACESSAR AGORA
               </Button>
-              <Link to="/login?intent=trial" onClick={() => trackEvent("lead", { content_name: "demo_final_cta" })}>
-                <Button size="lg" variant="outline" className="h-14 px-8 text-base w-full sm:w-auto border-primary/40 hover:border-primary hover:bg-primary/10">
-                  <Sparkles className="mr-2 h-5 w-5" />
-                  Experimentar grátis
-                </Button>
-              </Link>
               {waLink && (
                 <a href={waLink} target="_blank" rel="noreferrer">
                   <Button size="lg" variant="outline" className="h-14 px-8 text-base w-full sm:w-auto border-primary/40 hover:border-primary hover:bg-primary/10">

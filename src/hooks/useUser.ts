@@ -108,7 +108,9 @@ export function useAssinatura(userId?: string | null) {
         .eq("status", "active");
       if (error) throw error;
       const rows = ((data ?? []) as Assinatura[]).filter(
-        (a) => !a.expires_at || new Date(a.expires_at) > new Date()
+        (a) =>
+          a.plan !== "trial" &&
+          (!a.expires_at || new Date(a.expires_at) > new Date())
       );
       if (rows.length === 0) return null;
       rows.sort((a, b) => {

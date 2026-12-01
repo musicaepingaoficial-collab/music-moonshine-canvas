@@ -190,18 +190,12 @@ async function getStreamUrl(fileId: string): Promise<string> {
   if (!res.ok) {
     const errorData = await res.json().catch(() => ({}));
     console.error("[Player:getStreamUrl] Error:", res.status, errorData);
-    if (errorData?.code === "DEMO_LIMIT" && typeof window !== "undefined") {
-      window.dispatchEvent(new CustomEvent("demo:gate", { detail: { reason: "plays" } }));
-    }
     const err: any = new Error(errorData.error || "Falha ao obter áudio");
     err.code = errorData?.code;
     throw err;
   }
 
   const blob = await res.blob();
-  if (typeof window !== "undefined") {
-    window.dispatchEvent(new CustomEvent("demo:play-consumed"));
-  }
   return URL.createObjectURL(blob);
 }
 

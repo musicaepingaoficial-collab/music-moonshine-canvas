@@ -30,6 +30,7 @@ const AdminPlanosPage = () => {
       const { data, error } = await supabase
         .from("planos")
         .select("*")
+        .neq("slug", "trial")
         .order("price", { ascending: true });
       if (error) throw error;
       return data as Plano[];

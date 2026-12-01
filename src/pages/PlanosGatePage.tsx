@@ -3,7 +3,6 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth, useAssinatura, useProfile } from "@/hooks/useUser";
-import { useDemoMode } from "@/contexts/DemoModeContext";
 import { SubscriptionDialog } from "@/components/subscription/SubscriptionDialog";
 import { Button } from "@/components/ui/button";
 import { Loader2, LogOut } from "lucide-react";
@@ -14,7 +13,6 @@ const PlanosGatePage = () => {
   const [searchParams] = useSearchParams();
   const initialPlanSlug = searchParams.get("plano");
   const { user, loading } = useAuth();
-  const { isDemo, deactivateDemo } = useDemoMode();
   const { data: profile, isLoading: profileLoading } = useProfile(user?.id);
   const { data: assinatura, isLoading: subLoading } = useAssinatura(user?.id);
 
@@ -23,13 +21,10 @@ const PlanosGatePage = () => {
       if (!user) {
         navigate("/login", { replace: true });
       } else if ((user as any)?.is_anonymous) {
-        // Sessão anônima legada: precisa virar conta real pelo checkout público.
-        deactivateDemo().then(() => {
-          navigate("/#planos", { replace: true });
-        });
+        supabase.auth.signOut().then(() => navigate("/login", { replace: true }));
       }
     }
-  }, [user, loading, navigate, deactivateDemo]);
+  }, [user, loading, navigate]);
 
 
   useEffect(() => {
@@ -82,7 +77,7 @@ const PlanosGatePage = () => {
 
       <SubscriptionDialog
         open={true}
-        onTrialStarted={handleDone}
+        onPaymentCompleted={handleDone}
         initialPlanSlug={initialPlanSlug}
         prefill={{
           fullName: (profile as any)?.name || (user?.user_metadata as any)?.full_name || "",

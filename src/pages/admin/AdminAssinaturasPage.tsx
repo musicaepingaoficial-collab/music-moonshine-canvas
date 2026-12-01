@@ -117,6 +117,7 @@ const AdminAssinaturasPage = () => {
         .from("planos")
         .select("id, name, slug, price, duration_days, active")
         .eq("active", true)
+        .neq("slug", "trial")
         .order("price");
       if (error) throw error;
       return data ?? [];

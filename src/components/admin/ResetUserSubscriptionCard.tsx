@@ -4,7 +4,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
-import { Loader2, Search, RotateCcw, Ban, UserX } from "lucide-react";
+import { Loader2, Search, Ban, UserX } from "lucide-react";
 import { toast } from "sonner";
 import {
   AlertDialog,
@@ -92,29 +92,6 @@ export function ResetUserSubscriptionCard() {
     onError: (e: any) => toast.error(e.message || "Erro ao cancelar"),
   });
 
-  const resetToTrial = useMutation({
-    mutationFn: async () => {
-      if (!selected) return;
-      // 1) cancelar todas as assinaturas ativas
-      const { error: e1 } = await supabase
-        .from("assinaturas")
-        .update({ status: "cancelled", expires_at: new Date().toISOString() })
-        .eq("user_id", selected.id)
-        .eq("status", "active");
-      if (e1) throw e1;
-      // 2) zerar contador de demonstração
-      const { error: e2 } = await (supabase.from("demo_play_log" as any) as any)
-        .delete()
-        .eq("user_id", selected.id);
-      if (e2) throw e2;
-    },
-    onSuccess: () => {
-      toast.success("Usuário resetado para o teste grátis");
-      invalidate();
-    },
-    onError: (e: any) => toast.error(e.message || "Erro ao resetar"),
-  });
-
   const deleteAll = useMutation({
     mutationFn: async () => {
       if (!selected) return;
@@ -123,9 +100,6 @@ export function ResetUserSubscriptionCard() {
         .delete()
         .eq("user_id", selected.id);
       if (error) throw error;
-      await (supabase.from("demo_play_log" as any) as any)
-        .delete()
-        .eq("user_id", selected.id);
     },
     onSuccess: () => {
       toast.success("Histórico de assinaturas removido");
@@ -136,14 +110,14 @@ export function ResetUserSubscriptionCard() {
 
   const activeSubs = (subs ?? []).filter((s) => s.status === "active");
   const hasActive = activeSubs.length > 0;
-  const isBusy = cancelAll.isPending || resetToTrial.isPending || deleteAll.isPending;
+  const isBusy = cancelAll.isPending || deleteAll.isPending;
 
   return (
     <div className="rounded-xl border bg-card p-4 sm:p-6 space-y-4">
       <div>
         <h2 className="text-lg font-bold text-foreground">Resetar assinatura de usuário</h2>
         <p className="text-sm text-muted-foreground">
-          Pesquise pelo e-mail ou nome, cancele a assinatura ativa ou devolva o usuário ao período de teste grátis.
+          Pesquise pelo e-mail ou nome para cancelar uma assinatura ativa ou excluir seu histórico.
         </p>
       </div>
 
@@ -230,7 +204,7 @@ export function ResetUserSubscriptionCard() {
             )}
           </div>
 
-          <div className="grid gap-2 sm:grid-cols-3">
+          <div className="grid gap-2 sm:grid-cols-2">
             <AlertDialog>
               <AlertDialogTrigger asChild>
                 <Button variant="outline" disabled={!hasActive || isBusy} className="gap-2">
@@ -253,28 +227,6 @@ export function ResetUserSubscriptionCard() {
 
             <AlertDialog>
               <AlertDialogTrigger asChild>
-                <Button disabled={isBusy} className="gap-2">
-                  <RotateCcw className="h-4 w-4" /> Voltar ao teste grátis
-                </Button>
-              </AlertDialogTrigger>
-              <AlertDialogContent>
-                <AlertDialogHeader>
-                  <AlertDialogTitle>Resetar para o teste grátis?</AlertDialogTitle>
-                  <AlertDialogDescription>
-                    Cancela todas as assinaturas ativas de <strong>{selected.email}</strong> e zera o contador de músicas do modo demonstração.
-                    <br /><br />
-                    <strong>Importante:</strong> se o usuário foi cadastrado como trial (marca <code>trial_user</code>), ele continua podendo navegar com o limite de 5 plays e ser recuperado por e-mail. Caso contrário, será enviado para a tela de planos na próxima ação.
-                  </AlertDialogDescription>
-                </AlertDialogHeader>
-                <AlertDialogFooter>
-                  <AlertDialogCancel>Voltar</AlertDialogCancel>
-                  <AlertDialogAction onClick={() => resetToTrial.mutate()}>Resetar</AlertDialogAction>
-                </AlertDialogFooter>
-              </AlertDialogContent>
-            </AlertDialog>
-
-            <AlertDialog>
-              <AlertDialogTrigger asChild>
                 <Button variant="destructive" disabled={isBusy} className="gap-2">
                   <UserX className="h-4 w-4" /> Excluir histórico
                 </Button>
@@ -283,7 +235,7 @@ export function ResetUserSubscriptionCard() {
                 <AlertDialogHeader>
                   <AlertDialogTitle>Excluir todo o histórico?</AlertDialogTitle>
                   <AlertDialogDescription>
-                    Ação <strong>irreversível</strong>. Todas as assinaturas (ativas e antigas) de <strong>{selected.email}</strong> serão removidas do banco, junto com o contador de demonstração.
+                    Ação <strong>irreversível</strong>. Todas as assinaturas (ativas e antigas) de <strong>{selected.email}</strong> serão removidas do banco.
                   </AlertDialogDescription>
                 </AlertDialogHeader>
                 <AlertDialogFooter>

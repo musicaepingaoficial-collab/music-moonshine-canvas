@@ -28,7 +28,7 @@ import { useRemoveMusicaFromRepertorio, useRemoveMusicasFromRepertorio, useUpdat
 import { toast } from "sonner";
 import { useMemo, useRef, useState, useEffect } from "react";
 import type { Musica } from "@/types/database";
-import { useAssinatura, useAuth, useHasActiveSubscription } from "@/hooks/useUser";
+import { useHasActiveSubscription } from "@/hooks/useUser";
 import { usePagination } from "@/hooks/usePagination";
 
 interface FolderGroup {
@@ -93,11 +93,8 @@ const RepertorioPage = () => {
     try { localStorage.setItem("repertorio:folderViewMode", mode); } catch {}
   };
   const coverInputRef = useRef<HTMLInputElement>(null);
-  const { user } = useAuth();
-  const { data: assinatura } = useAssinatura(user?.id);
   const { hasAccess, isAdmin } = useHasActiveSubscription();
   const navigate = useNavigate();
-  const isTrial = assinatura?.plan === "trial";
 
   const removeSingle = useRemoveMusicaFromRepertorio();
   const removeMultiple = useRemoveMusicasFromRepertorio();
@@ -531,15 +528,14 @@ const RepertorioPage = () => {
                 <div className="flex min-w-0 items-center justify-end gap-2 overflow-hidden">
                   <Button
                     onClick={handleDownloadAll}
-                    disabled={downloading || isTrial}
+                    disabled={downloading}
                     size="sm"
-                    title={isTrial ? "Disponível apenas para assinantes" : undefined}
                     aria-label="Baixar repertório completo"
                     className="min-w-0 max-w-[116px] px-2 sm:max-w-none sm:px-3"
                   >
                     <Download className="h-4 w-4 shrink-0 sm:mr-1" />
                     <span className="truncate sm:inline">
-                      {isTrial ? "Assine" : downloading ? "Baixando..." : "Baixar tudo"}
+                      {downloading ? "Baixando..." : "Baixar tudo"}
                     </span>
                   </Button>
                 </div>
@@ -793,7 +789,7 @@ const RepertorioPage = () => {
                         variant="outline"
                         size="sm"
                         onClick={() => handleDownloadFolder(selectedFolder, displayMusicas)}
-                        disabled={downloading || isTrial}
+                        disabled={downloading}
                         className="h-8 max-w-[118px] px-2 sm:max-w-none sm:px-3"
                       >
                         {downloading ? (

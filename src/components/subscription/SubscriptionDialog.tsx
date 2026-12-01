@@ -4,9 +4,8 @@ import { supabase } from "@/integrations/supabase/client";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Check, Crown, Loader2, AlertCircle } from "lucide-react";
+import { Check, Crown, Loader2 } from "lucide-react";
 import { CheckoutForm } from "./CheckoutForm";
-import { useDemoMode } from "@/contexts/DemoModeContext";
 
 interface Plano {
   id: string;
@@ -19,20 +18,13 @@ interface Plano {
 
 interface SubscriptionDialogProps {
   open: boolean;
-  onTrialStarted: () => void;
+  onPaymentCompleted: () => void;
   initialPlanSlug?: string | null;
   prefill?: { fullName?: string; cpf?: string; email?: string; whatsapp?: string };
 }
 
-export function SubscriptionDialog({ open, onTrialStarted, initialPlanSlug, prefill }: SubscriptionDialogProps) {
+export function SubscriptionDialog({ open, onPaymentCompleted, initialPlanSlug, prefill }: SubscriptionDialogProps) {
   const [selectedPlan, setSelectedPlan] = useState<Plano | null>(null);
-  const { deactivateDemo } = useDemoMode();
-  const [isAnonymous, setIsAnonymous] = useState(false);
-  useEffect(() => {
-    supabase.auth.getUser().then(({ data }) => {
-      setIsAnonymous(!!(data.user as any)?.is_anonymous);
-    });
-  }, [open]);
   const queryClient = useQueryClient();
 
   const { data: planos, isLoading } = useQuery<Plano[]>({
@@ -41,6 +33,7 @@ export function SubscriptionDialog({ open, onTrialStarted, initialPlanSlug, pref
       const { data, error } = await (supabase.from("planos" as any) as any)
         .select("*")
         .eq("active", true)
+        .neq("slug", "trial")
         .order("price", { ascending: true });
       if (error) throw error;
       return (data ?? []) as Plano[];
@@ -60,7 +53,7 @@ export function SubscriptionDialog({ open, onTrialStarted, initialPlanSlug, pref
   const handlePaymentSuccess = () => {
     queryClient.invalidateQueries({ queryKey: ["assinatura"] });
     queryClient.invalidateQueries({ queryKey: ["profile"] });
-    onTrialStarted();
+    onPaymentCompleted();
   };
 
   const getDurationLabel = (days: number | null) => {
@@ -84,17 +77,6 @@ export function SubscriptionDialog({ open, onTrialStarted, initialPlanSlug, pref
             <Loader2 className="h-8 w-8 animate-spin text-primary" />
             <p className="text-sm text-muted-foreground animate-pulse">Carregando planos...</p>
           </div>
-        ) : isAnonymous ? (
-          <div className="flex flex-col items-center justify-center py-12 gap-4 text-center">
-            <AlertCircle className="h-12 w-12 text-amber-500" />
-            <h2 className="text-xl font-bold">Modo demonstração</h2>
-            <p className="text-muted-foreground max-w-sm">
-              Você está em uma conta temporária. Para assinar, precisamos criar seu acesso definitivo.
-            </p>
-            <Button onClick={() => deactivateDemo().then(() => window.location.href = "/#planos")}>
-              Ir para checkout completo
-            </Button>
-          </div>
         ) : selectedPlan ? (
           <CheckoutForm
             planSlug={selectedPlan.slug}
@@ -102,7 +84,7 @@ export function SubscriptionDialog({ open, onTrialStarted, initialPlanSlug, pref
             planPrice={selectedPlan.price}
             onBack={() => {
               if (initialPlanSlug) {
-                onTrialStarted();
+                onPaymentCompleted();
               } else {
                 setSelectedPlan(null);
               }

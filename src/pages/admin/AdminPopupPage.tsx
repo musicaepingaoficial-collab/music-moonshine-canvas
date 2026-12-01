@@ -97,7 +97,11 @@ const AdminPopupPage = () => {
   const { data: plans } = useQuery({
     queryKey: ["admin-plans-popup"],
     queryFn: async () => {
-      const { data, error } = await supabase.from("planos").select("slug, name, price").eq("active", true);
+      const { data, error } = await supabase
+        .from("planos")
+        .select("slug, name, price")
+        .eq("active", true)
+        .neq("slug", "trial");
       if (error) throw error;
       return data;
     }

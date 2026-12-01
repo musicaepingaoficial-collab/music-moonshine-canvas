@@ -11,10 +11,6 @@ import { ErrorBoundary } from "@/components/ui/ErrorBoundary";
 import { useSingleSession } from "@/hooks/useSingleSession";
 
 import { ProtectedRoute } from "@/components/auth/ProtectedRoute";
-import { DemoOrProtectedRoute } from "@/components/auth/DemoOrProtectedRoute";
-import { DemoModeProvider } from "@/contexts/DemoModeContext";
-import { SignupGateDialog } from "@/components/demo/SignupGateDialog";
-import { DemoWarningDialog } from "@/components/demo/DemoWarningDialog";
 import { AdminRoute } from "@/components/auth/AdminRoute";
 import { MaintenanceGate } from "@/components/auth/MaintenanceGate";
 import { PixelInjector } from "@/components/pixels/PixelInjector";
@@ -113,7 +109,6 @@ const App = () => (
       
       <ErrorBoundary>
         <BrowserRouter>
-          <DemoModeProvider>
           <PixelInjector />
           <TrackingSnippets />
           <RouteTracker />
@@ -122,8 +117,6 @@ const App = () => (
           <ReferralTracker />
           <OnlineStatusTracker />
           <SingleSessionGuard />
-          <SignupGateDialog />
-          <DemoWarningDialog />
           <Suspense fallback={<PageLoader />}>
             <MaintenanceGate>
             <Routes>
@@ -139,8 +132,8 @@ const App = () => (
               <Route path="/instalar" element={<InstalarPage />} />
               <Route path="/finalizar-cadastro" element={<FinalizarCadastroPage />} />
 
-              {/* Demo + Logged-in browseable routes */}
-              <Route element={<DemoOrProtectedRoute />}>
+              {/* Subscriber routes */}
+              <Route element={<ProtectedRoute />}>
                 <Route element={<AppLayout />}>
                   <Route path="/dashboard" element={<DashboardPage />} />
                   <Route path="/biblioteca" element={<BibliotecaPage />} />
@@ -156,7 +149,6 @@ const App = () => (
                 </Route>
               </Route>
 
-              {/* Strictly private routes (logged-in only) */}
               <Route element={<ProtectedRoute />}>
               <Route element={<AppLayout />}>
                 <Route path="/favoritos" element={<FavoritosPage />} />
@@ -200,7 +192,6 @@ const App = () => (
             </Routes>
             </MaintenanceGate>
           </Suspense>
-          </DemoModeProvider>
         </BrowserRouter>
       </ErrorBoundary>
     </TooltipProvider>

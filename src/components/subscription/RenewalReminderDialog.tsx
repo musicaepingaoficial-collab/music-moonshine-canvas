@@ -63,7 +63,7 @@ export function RenewalReminderDialog() {
       {checkoutOpen && (
         <SubscriptionDialog
           open={checkoutOpen}
-          onTrialStarted={() => setCheckoutOpen(false)}
+          onPaymentCompleted={() => setCheckoutOpen(false)}
         />
       )}
     </>

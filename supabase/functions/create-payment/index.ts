@@ -109,6 +109,7 @@ serve(async (req) => {
       .select("name, price, slug, duration_days")
       .eq("slug", plan)
       .eq("active", true)
+      .neq("slug", "trial")
       .single();
 
     if (planError || !selectedPlan) {

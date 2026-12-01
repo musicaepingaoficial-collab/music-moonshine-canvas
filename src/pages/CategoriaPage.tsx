@@ -12,7 +12,7 @@ import { Music, Folder, ArrowLeft, Download, ListPlus } from "lucide-react";
 import { downloadMultiple, hasFileSystemAccess, pickZipDestination } from "@/services/zipService";
 
 import { toast } from "sonner";
-import { useAssinatura, useAuth, useHasActiveSubscription } from "@/hooks/useUser";
+import { useHasActiveSubscription } from "@/hooks/useUser";
 import { usePlayerStore } from "@/stores/playerStore";
 import { useNavigate } from "react-router-dom";
 import { usePagination } from "@/hooks/usePagination";
@@ -22,11 +22,8 @@ const CategoriaPage = () => {
   const { data: tracks, isLoading, error, refetch } = useMusicasByCategoria(id);
   const [selectedSubfolder, setSelectedSubfolder] = useState<string | null>(null);
   const [downloading, setDownloading] = useState(false);
-  const { user } = useAuth();
-  const { data: assinatura } = useAssinatura(user?.id);
   const { hasAccess } = useHasActiveSubscription();
   const navigate = useNavigate();
-  const isTrial = assinatura?.plan === "trial";
 
   // Get unique subfolders
   const subfolders = tracks
@@ -144,8 +141,7 @@ const CategoriaPage = () => {
             <Button
               size="sm"
               variant="outline"
-              disabled={downloading || isTrial}
-              title={isTrial ? "Disponível apenas para assinantes" : undefined}
+              disabled={downloading}
               onClick={() => {
                 const selectedTracks = selectedSubfolder ? filteredTracks : tracks ?? [];
                 const label = selectedSubfolder ?? categoryName;
@@ -153,7 +149,7 @@ const CategoriaPage = () => {
               }}
             >
               <Download className="mr-1.5 h-4 w-4" />
-              {isTrial ? "Assine para baixar" : downloading ? "Preparando..." : selectedSubfolder ? "Baixar pasta" : "Baixar categoria"}
+              {downloading ? "Preparando..." : selectedSubfolder ? "Baixar pasta" : "Baixar categoria"}
             </Button>
           </div>
         )}

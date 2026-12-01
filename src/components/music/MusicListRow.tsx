@@ -6,7 +6,6 @@ import { toast } from "sonner";
 import { useToggleFavorito, useFavoritos } from "@/hooks/useFavorites";
 import { usePlayerStore } from "@/stores/playerStore";
 import { useHasActiveSubscription } from "@/hooks/useUser";
-import { useDemoMode } from "@/contexts/DemoModeContext";
 import { downloadSingle } from "@/services/zipService";
 import { AddToQueueButton } from "./AddToQueueButton";
 import type { Musica } from "@/types/database";
@@ -22,7 +21,6 @@ export function MusicListRow({ musica, queueContext, index }: Props) {
   const { data: favoritos } = useFavoritos();
   const [downloading, setDownloading] = useState(false);
   const { hasAccess, isLoading: accessLoading } = useHasActiveSubscription();
-  const { isDemo, openGate } = useDemoMode();
   const navigate = useNavigate();
   const play = usePlayerStore((s) => s.play);
   const pause = usePlayerStore((s) => s.pause);
@@ -38,12 +36,10 @@ export function MusicListRow({ musica, queueContext, index }: Props) {
   };
 
   const handleFavorite = () => {
-    if (isDemo) { openGate("private"); return; }
     toggleFav.mutate(musica.id);
   };
 
   const handleDownload = async () => {
-    if (isDemo) { openGate("download"); return; }
     if (accessLoading) return;
     if (!hasAccess) {
       toast.error("Assine um plano para baixar músicas.");

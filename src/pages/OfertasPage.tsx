@@ -72,6 +72,7 @@ const OfertasPage = () => {
         .from("planos")
         .select("*")
         .eq("active", true)
+        .neq("slug", "trial")
         .order("price", { ascending: true });
       if (error) throw error;
       return (data ?? []) as Plano[];

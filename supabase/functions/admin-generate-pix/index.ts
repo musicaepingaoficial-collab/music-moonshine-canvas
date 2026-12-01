@@ -60,7 +60,7 @@ serve(async (req) => {
     // 3. Fetch target user and plan
     const [userRes, planRes] = await Promise.all([
       supabase.from("profiles").select("id, email, name, whatsapp, cpf").eq("id", target_user_id).single(),
-      supabase.from("planos").select("*").eq("slug", plan_slug).single()
+      supabase.from("planos").select("*").eq("slug", plan_slug).neq("slug", "trial").single()
     ]);
 
     if (userRes.error || !userRes.data) {

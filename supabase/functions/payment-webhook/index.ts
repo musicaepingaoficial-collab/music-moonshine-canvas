@@ -597,6 +597,7 @@ serve(async (req) => {
         .from("planos")
         .select("price, duration_days, slug, name")
         .eq("slug", planSlug)
+        .neq("slug", "trial")
         .single();
 
       if (!plan) {

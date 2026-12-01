@@ -111,6 +111,7 @@ serve(async (req) => {
       .from("planos")
       .select("price, duration_days, slug")
       .eq("slug", pending.plan)
+      .neq("slug", "trial")
       .single();
 
     const durationDays = planRow?.duration_days;

@@ -79,14 +79,14 @@ serve(async (req) => {
       });
     }
 
-    let userPlan: string | null = null;
-
     if (!isAdmin) {
       const { data: subscription } = await supabase
         .from("assinaturas")
         .select("*")
         .eq("user_id", user.id)
         .eq("status", "active")
+        .neq("plan", "trial")
+        .limit(1)
         .maybeSingle();
 
       if (!subscription) {
@@ -108,8 +108,6 @@ serve(async (req) => {
           headers: { ...corsHeaders, "Content-Type": "application/json" },
         });
       }
-
-      userPlan = subscription.plan;
     }
 
     const { musicaIds } = await req.json();
@@ -124,14 +122,6 @@ serve(async (req) => {
     if (musicaIds.length > MAX_FILES_PER_REQUEST && !isAdmin) {
       return new Response(JSON.stringify({ error: "Máximo 20 músicas por download" }), {
         status: 400,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
-    }
-
-    // Trial users can only download 1 music at a time
-    if (!isAdmin && userPlan === "trial" && musicaIds.length > 1) {
-      return new Response(JSON.stringify({ error: "No teste grátis, você pode baixar apenas 1 música por vez." }), {
-        status: 403,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }

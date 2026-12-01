@@ -29,7 +29,6 @@ type DestKey =
   | "checkout_mensal"
   | "checkout_anual"
   | "checkout_vitalicio"
-  | "teste_gratis"
   | "obrigado";
 
 const DEST_PATHS: Record<DestKey, string> = {
@@ -38,7 +37,6 @@ const DEST_PATHS: Record<DestKey, string> = {
   checkout_mensal: "/?checkout=mensal#planos",
   checkout_anual: "/?checkout=anual#planos",
   checkout_vitalicio: "/?checkout=vitalicio#planos",
-  teste_gratis: "/login?intent=trial",
   obrigado: "/dashboard?status=success",
 };
 
@@ -48,7 +46,6 @@ const DEST_LABELS: Record<DestKey, string> = {
   checkout_mensal: "Checkout direto — Plano Mensal",
   checkout_anual: "Checkout direto — Plano Anual",
   checkout_vitalicio: "Checkout direto — Vitalício",
-  teste_gratis: "Teste grátis (funil trial)",
   obrigado: "Pós-pagamento (conversão)",
 };
 
@@ -135,11 +132,9 @@ export default function AdminRastreamentoPage() {
             <UrlRow key={k} label={DEST_LABELS[k]} url={urls[k]} />
           ))}
           <p className="text-xs text-muted-foreground">
-            <strong>Dois funis:</strong> use os links de <em>Checkout direto</em> para campanhas
-            que vão direto para o pagamento (abre o modal de checkout do plano escolhido na
-            página de vendas) e o link de <em>Teste grátis</em> para o funil de quem testa antes
-            de comprar. A página pós-pagamento (<code>?status=success</code>) é o gatilho de
-            conversão.
+            Use os links de <em>Checkout direto</em> para campanhas que vão ao pagamento e
+            abrem o plano escolhido na página de vendas. A página pós-pagamento
+            (<code>?status=success</code>) é o gatilho de conversão.
           </p>
         </CardContent>
       </Card>

@@ -40,16 +40,12 @@ const LoginPage = () => {
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const ref = params.get("ref");
-    const intent = params.get("intent");
     
     if (ref) {
       localStorage.setItem("referral_code", ref);
       setIsSignUp(true);
     }
 
-    if (intent === "trial") {
-      setIsSignUp(true);
-    }
   }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -77,14 +73,11 @@ const LoginPage = () => {
 
     try {
       if (isSignUp) {
-        const params = new URLSearchParams(window.location.search);
-        const intent = params.get("intent");
-        const isTrial = intent === "trial";
         const { data, error } = await supabase.auth.signUp({
           email,
           password,
           options: {
-            data: { name, whatsapp, ...(isTrial ? { trial_user: true } : {}) },
+            data: { name, whatsapp },
             emailRedirectTo: window.location.origin,
           },
         });
@@ -105,8 +98,7 @@ const LoginPage = () => {
         });
         if (data.session) {
           await registerPendingReferral();
-          // Trial e default vão pro dashboard; o guard libera porque trial_user=true.
-          navigate("/dashboard");
+          navigate("/planos");
         } else {
           toast({
             title: "Conta criada!",
@@ -122,13 +114,7 @@ const LoginPage = () => {
         await registerPendingReferral();
         const params = new URLSearchParams(window.location.search);
         const redirect = params.get("redirect");
-        const intent = params.get("intent");
-        
-        if (intent === "trial") {
-          navigate("/dashboard", { replace: true });
-        } else {
-          navigate(redirect || "/dashboard", { replace: true });
-        }
+        navigate(redirect || "/dashboard", { replace: true });
       }
     } catch (error: any) {
       toast({

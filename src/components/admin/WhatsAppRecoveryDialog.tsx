@@ -82,7 +82,11 @@ export function WhatsAppRecoveryDialog({ open, onOpenChange, user }: Props) {
   const { data: plans } = useQuery({
     queryKey: ["active-plans"],
     queryFn: async () => {
-      const { data, error } = await supabase.from("planos").select("*").eq("active", true);
+      const { data, error } = await supabase
+        .from("planos")
+        .select("*")
+        .eq("active", true)
+        .neq("slug", "trial");
       if (error) throw error;
       return data;
     },

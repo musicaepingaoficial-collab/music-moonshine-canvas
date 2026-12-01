@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { Music2, Loader2 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -7,7 +7,6 @@ import { motion } from "framer-motion";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/useUser";
-import { useDemoMode } from "@/contexts/DemoModeContext";
 import { useQueryClient } from "@tanstack/react-query";
 
 function formatWhatsApp(value: string) {
@@ -23,14 +22,7 @@ const CompleteProfilePage = () => {
   const navigate = useNavigate();
   const { toast } = useToast();
   const { user } = useAuth();
-  const { isDemo, deactivateDemo } = useDemoMode();
   const queryClient = useQueryClient();
-
-  useEffect(() => {
-    if (user && isDemo) {
-      deactivateDemo().then(() => navigate("/login"));
-    }
-  }, [user, isDemo, deactivateDemo, navigate]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -47,20 +39,7 @@ const CompleteProfilePage = () => {
 
       await queryClient.refetchQueries({ queryKey: ["profile", user.id] });
 
-      // Check if user already has an active subscription
-      const { data: activeSub } = await supabase
-        .from("assinaturas")
-        .select("id")
-        .eq("user_id", user.id)
-        .eq("status", "active")
-        .maybeSingle();
-
-      if (activeSub) {
-        navigate("/dashboard");
-      } else {
-        // Redirect to dashboard instead of plans to allow the free plays
-        navigate("/dashboard");
-      }
+      navigate("/planos");
     } catch (error: any) {
       toast({
         title: "Erro",
