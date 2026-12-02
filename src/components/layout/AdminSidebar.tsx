@@ -1,4 +1,4 @@
-import { Users, CreditCard, Library, HardDrive, DollarSign, LayoutDashboard, FolderOpen, BadgeDollarSign, Settings, Target, Bell, FileText, ImagePlay, Truck, Video, Disc, MessageSquare, MailWarning, Share2, Radar } from "lucide-react";
+import { Users, CreditCard, Library, HardDrive, DollarSign, LayoutDashboard, FolderOpen, BadgeDollarSign, Settings, Target, Bell, FileText, ImagePlay, Truck, Video, Disc, MessageSquare, MailWarning, Share2, Radar, BarChart3 } from "lucide-react";
 import logo from "@/assets/logo.webp";
 import { NavLink } from "@/components/NavLink";
 import {
@@ -26,6 +26,7 @@ const adminItems = [
   { title: "Banners", url: "/admin/anuncios", icon: ImagePlay },
   { title: "Fornecedores", url: "/admin/fornecedores", icon: Truck },
   { title: "Financeiro", url: "/admin/financeiro", icon: DollarSign },
+  { title: "Análise de Vendas", url: "/admin/vendas-stats", icon: BarChart3 },
   { title: "Site", url: "/admin/site", icon: Settings },
   { title: "Pixels", url: "/admin/pixels", icon: Target },
   { title: "Rastreamento", url: "/admin/rastreamento", icon: Radar },
