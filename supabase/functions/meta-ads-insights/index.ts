@@ -1,6 +1,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { corsHeadersFor } from "../_shared/cors.ts";
+import { getMetaInsightsSince } from "../_shared/meta-insights-date-range.ts";
 
 type MetaAction = { action_type?: string; value?: string };
 
@@ -41,8 +42,7 @@ serve(async (req) => {
     const allTime = body.days === "all";
     const days = [7, 15, 30, 90].includes(Number(body.days)) ? Number(body.days) : 7;
     const until = new Date();
-    const since = allTime ? new Date("2010-01-01T00:00:00.000Z") : new Date(until);
-    if (!allTime) since.setUTCDate(since.getUTCDate() - days + 1);
+    const since = getMetaInsightsSince(until, allTime, days);
     const iso = (date: Date) => date.toISOString().slice(0, 10);
 
     const { data: secrets } = await admin

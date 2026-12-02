@@ -184,7 +184,7 @@ export default function AdminSalesPageStats() {
             { label: "15d", val: 15 },
             { label: "30d", val: 30 },
             { label: "90d", val: 90 },
-            { label: "Tudo", val: "all" as const },
+            { label: "Máx. 37m", val: "all" as const },
           ].map((r) => (
             <button
               key={r.val}
@@ -202,7 +202,10 @@ export default function AdminSalesPageStats() {
       <div className="space-y-4">
         <div>
           <h2 className="text-xl font-bold">Meta Ads</h2>
-          <p className="text-sm text-muted-foreground">Investimento e conversões informados pela API de Insights da Meta.</p>
+          <p className="text-sm text-muted-foreground">
+            Investimento e conversões informados pela API de Insights da Meta
+            {dateRange === "all" ? " no período máximo permitido de 37 meses." : "."}
+          </p>
         </div>
         {metaError && (
           <Card className="border-destructive/40 bg-destructive/5 p-4 text-sm text-destructive">
