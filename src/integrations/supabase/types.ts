@@ -1778,6 +1778,18 @@ export type Database = {
         }[]
       }
       cleanup_online_users: { Args: never; Returns: undefined }
+      get_public_sales_repertorios: {
+        Args: never
+        Returns: {
+          badge_bg_color: string | null
+          badge_text: string | null
+          badge_text_color: string | null
+          cover_url: string
+          created_at: string
+          id: string
+          name: string
+        }[]
+      }
       has_pdf_access: {
         Args: { _pdf_id: string; _user_id: string }
         Returns: boolean

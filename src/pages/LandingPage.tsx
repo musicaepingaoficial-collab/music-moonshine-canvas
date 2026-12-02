@@ -11,7 +11,6 @@ import {
   Smartphone,
   RefreshCw,
   Shield,
-  Star,
   Zap,
   Crown,
   MessageCircle,
@@ -23,17 +22,13 @@ import {
   Library,
   ArrowRight,
   
-  Users,
   Award,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import capaMaioLaranja from "@/assets/repertorios/capa-maio-laranja.webp";
-import capaMaioRosa from "@/assets/repertorios/capa-maio-rosa.webp";
-import capaFestaJunina from "@/assets/repertorios/capa-festa-junina.webp";
-import capaMusicaPinga from "@/assets/repertorios/capa-musica-pinga.webp";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { supabase } from "@/integrations/supabase/client";
+import type { Tables } from "@/integrations/supabase/types";
 import { useAuth } from "@/hooks/useUser";
 import { Loader2 } from "lucide-react";
 import logo from "@/assets/logo.webp";
@@ -69,33 +64,36 @@ const FEATURES = [
   { icon: Search, title: "Pesquisa inteligente", desc: "Encontre qualquer música, artista ou estilo em segundos." },
   { icon: ListMusic, title: "Playlists organizadas", desc: "Tudo separado por gênero, mês e tendências do momento." },
   { icon: RefreshCw, title: "Atualizações mensais", desc: "Receba os hits novos direto no seu painel todos os meses." },
-  { icon: Crown, title: "Acesso vitalício disponível", desc: "Pague uma vez e tenha o painel para sempre, sem mensalidade." },
+  { icon: Crown, title: "Plano anual econômico", desc: "Tenha 1 ano de acesso por um valor mensal equivalente menor." },
   { icon: Smartphone, title: "Funciona no celular", desc: "Sem instalar app. Acesse de qualquer lugar, no celular ou PC." },
   { icon: Music2, title: "Áudio de qualidade", desc: "Faixas limpas, profissionais, com capinha em todas as músicas." },
   { icon: Library, title: "Packs completos", desc: "Discografias, coletâneas e packs prontos para o seu evento." },
   { icon: Zap, title: "Acesso imediato", desc: "Pagou, recebeu o login. Comece a baixar em segundos." },
 ];
 
-const TESTIMONIALS = [
-  { name: "Carlos Mendes", role: "DJ — São Paulo/SP", text: "Cara, mudou meu jogo. Eu pagava 3 sites diferentes e nenhum tinha tudo. Aqui é tudo num lugar só, e o player pra ouvir antes salva minha vida.", rating: 5 },
-  { name: "Rafael 'RM Som'", role: "Dono de Paredão — Recife/PE", text: "Os pack de funk e arrocha tão sempre atualizados. Atualização todo mês mesmo. Vale cada centavo do vitalício.", rating: 5 },
-  { name: "Juliana Reis", role: "Criadora de Conteúdo", text: "Uso pra trilha dos meus reels. A organização por estilo é absurda, acho qualquer coisa em segundos.", rating: 5 },
-  { name: "Edinho Marques", role: "Som Automotivo — Goiânia/GO", text: "Comprei o vitalício mês passado. Já economizei mais do que paguei só não comprando avulso. Recomendo demais.", rating: 5 },
-  { name: "Bruno Campos", role: "DJ de Casamento", text: "Flashback, MPB, sertanejo raiz, eletrônica… o cara achar tudo isso num só lugar é coisa rara.", rating: 5 },
-  { name: "Patrícia Lima", role: "Produtora de Eventos", text: "Painel super profissional. Suporte responde rápido e o sistema nunca cai. Indispensável pra quem trabalha com música.", rating: 5 },
-];
-
 const FAQ = [
   { q: "Posso ouvir as músicas antes de baixar?", a: "Sim. O painel tem player integrado — você dá play e escuta a faixa completa antes de decidir baixar." },
   { q: "Funciona no celular?", a: "Funciona perfeitamente. O sistema é 100% online e responsivo. Você acessa pelo navegador do celular sem precisar instalar nada." },
   { q: "Como recebo o acesso?", a: "Após a confirmação do pagamento (instantânea no PIX e cartão), você recebe login e senha por e-mail e já pode entrar no painel." },
-  { q: "Preciso pagar mensalidade?", a: "Você escolhe: planos mensal, trimestral, anual ou vitalício. No vitalício é pagamento único e o acesso é para sempre." },
+  { q: "Quais planos estão disponíveis?", a: "Você escolhe entre o plano mensal, com 30 dias de acesso, e o anual, com 1 ano de acesso." },
   { q: "Qual é a qualidade das músicas?", a: "Faixas em MP3, sem vinhetas, com capinha e organizadas por estilo." },
   { q: "Posso baixar packs completos?", a: "Sim. Você pode baixar faixa por faixa ou o pack inteiro com 1 clique." },
   { q: "Tenho garantia?", a: "Sim, 7 dias de garantia incondicional. Se não gostar, devolvemos 100% do seu dinheiro sem perguntas." },
   { q: "Posso passar pra um pendrive?", a: "Claro. Depois de baixar, é só copiar para o pendrive normalmente." },
   { q: "Quais formas de pagamento?", a: "PIX, cartão de crédito (com parcelamento) e boleto, em ambiente 100% seguro." },
 ];
+
+type SalesRepertorio = {
+  id: string;
+  name: string;
+  cover_url: string;
+  created_at: string;
+  badge_text: string | null;
+  badge_bg_color: string | null;
+  badge_text_color: string | null;
+};
+
+type SalesPlan = Tables<"planos">;
 
 const fadeUp = {
   initial: { opacity: 0, y: 24 },
@@ -135,17 +133,27 @@ export default function LandingPage() {
   const isDirectVideo = embedUrl && (embedUrl.endsWith(".mp4") || embedUrl.endsWith(".webm") || embedUrl.includes("supabase"));
 
 
-  const { data: planos } = useQuery({
+  const { data: planos } = useQuery<SalesPlan[]>({
     queryKey: ["public-planos"],
     queryFn: async () => {
       const { data } = await supabase
         .from("planos")
         .select("*")
         .eq("active", true)
-        .neq("slug", "trial")
+        .in("slug", ["mensal", "anual"])
         .order("price", { ascending: true });
       return data ?? [];
     },
+  });
+
+  const { data: salesRepertorios = [], isLoading: loadingSalesRepertorios } = useQuery<SalesRepertorio[]>({
+    queryKey: ["public-sales-repertorios"],
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc("get_public_sales_repertorios");
+      if (error) throw error;
+      return (data ?? []) as SalesRepertorio[];
+    },
+    staleTime: 5 * 60 * 1000,
   });
 
   useEffect(() => {
@@ -177,7 +185,7 @@ export default function LandingPage() {
     const params = new URLSearchParams(window.location.search);
     const slug = params.get("checkout");
     if (!slug) return;
-    const found = (planos as any[]).find((p) => p.slug === slug);
+    const found = planos.find((p) => p.slug === slug);
     if (found) {
       setCheckoutPlan({ slug: found.slug, name: found.name, price: Number(found.price) });
     }
@@ -187,8 +195,6 @@ export default function LandingPage() {
   useEffect(() => {
     try {
       const ref = document.referrer;
-      const currentUrl = window.location.href;
-      
       // Se estamos na landing e viemos de um erro ou redirect conhecido, limpamos o estado
       if (ref && (ref.includes("hostinger") || ref.includes("hstgr"))) {
         window.history.replaceState(null, "", "/" + window.location.hash);
@@ -206,7 +212,9 @@ export default function LandingPage() {
            console.log("Back loop mitigation active");
         }
       }
-    } catch {}
+    } catch (error) {
+      console.warn("Não foi possível ajustar o histórico da página", error);
+    }
   }, [user, checkoutPlan]);
 
   useEffect(() => {
@@ -276,8 +284,8 @@ export default function LandingPage() {
   };
 
   const visiblePlanos = (planos ?? [])
-    .filter((p: any) => p.slug === "mensal" || p.slug === "anual")
-    .sort((a: any, b: any) => (a.slug === "mensal" ? -1 : 1));
+    .filter((p) => p.slug === "mensal" || p.slug === "anual")
+    .sort((a, b) => (a.slug === b.slug ? 0 : a.slug === "mensal" ? -1 : 1));
 
   return (
     <div className="min-h-screen bg-background text-foreground overflow-x-hidden selection:bg-primary/30">
@@ -336,18 +344,17 @@ export default function LandingPage() {
             >
               <div className="inline-flex items-center gap-2 rounded-full border border-primary/40 bg-primary/10 px-4 py-1.5 text-[11px] sm:text-xs font-semibold tracking-wider uppercase text-primary mb-6 backdrop-blur">
                 <Sparkles className="h-3.5 w-3.5" />
-                +100 mil músicas • Atualizado mensalmente
+                Repertórios atualizados • Ouça antes de baixar
               </div>
 
               <h1 className="text-[2.25rem] leading-[1.05] sm:text-5xl lg:text-[4rem] lg:leading-[1.02] font-black tracking-tight">
-                O Painel de Repertórios{" "}
-                <span className="text-gradient-brand">Mais Completo</span> do Brasil
+                Músicas organizadas para você{" "}
+                <span className="text-gradient-brand">ouvir e baixar</span>
               </h1>
 
               <p className="mt-5 sm:mt-6 text-base sm:text-lg text-muted-foreground max-w-xl lg:max-w-[560px] mx-auto lg:mx-0 leading-relaxed">
-                Mais de <span className="text-foreground font-semibold">100 mil músicas</span>,
-                organizadas, atualizadas e prontas para download. Pare de perder tempo procurando
-                música em sites quebrados.
+                Encontre repertórios por estilo, mês e tendência, escute cada faixa no player e
+                baixe músicas ou packs completos em poucos cliques.
               </p>
 
               <div className="mt-8 flex flex-col sm:flex-row gap-3 justify-center lg:justify-start">
@@ -379,7 +386,7 @@ export default function LandingPage() {
               <div className="relative rounded-2xl overflow-hidden border border-primary/30 shadow-premium animate-float">
                 <img
                   src={heroMockup}
-                  alt="Painel de repertórios com mais de 100 mil músicas"
+                  alt="Painel Música e Pinga com repertórios organizados"
                   className="w-full h-auto"
                   width={1536}
                   height={1024}
@@ -395,8 +402,8 @@ export default function LandingPage() {
                   <Music2 className="h-5 w-5 text-primary" />
                 </div>
                 <div>
-                  <div className="text-[10px] uppercase tracking-wider text-muted-foreground">No painel</div>
-                  <div className="text-sm font-bold">+100.000 músicas</div>
+                  <div className="text-[10px] uppercase tracking-wider text-muted-foreground">Conteúdo</div>
+                  <div className="text-sm font-bold">Repertórios atualizados</div>
                 </div>
               </div>
               <div className="hidden sm:flex absolute -right-4 -top-4 lg:-right-6 lg:top-12 bg-card/90 backdrop-blur-xl border border-primary/30 rounded-2xl px-4 py-3 shadow-glow items-center gap-3">
@@ -577,7 +584,7 @@ export default function LandingPage() {
               <span className="text-gradient-brand">Eletrônico</span>
             </h2>
             <p className="mt-4 text-muted-foreground text-base sm:text-lg">
-              Milhares de playlists organizadas por estilo, prontas para qualquer pista.
+              Repertórios organizados por estilo, prontos para diferentes públicos e eventos.
             </p>
           </motion.div>
 
@@ -604,7 +611,7 @@ export default function LandingPage() {
               Atualizações constantes
             </span>
             <h2 className="text-3xl sm:text-4xl lg:text-5xl font-black tracking-tight">
-              &nbsp;Atualizações e&nbsp;conteúdo novo toda semana
+              Veja os repertórios mais recentes do painel
             </h2>
             <p className="mt-4 text-muted-foreground text-base sm:text-lg">
               Repertórios prontos, organizados e atualizados — basta escolher e baixar.
@@ -615,79 +622,69 @@ export default function LandingPage() {
             {...fadeUp}
             className="grid grid-cols-2 md:grid-cols-4 gap-4 sm:gap-6"
           >
-            {[
-              { src: capaMaioLaranja, label: "MAIO/26", alt: "Atualização Maio 2026" },
-              { src: capaMaioRosa, label: "PREMIUM", alt: "Atualização Maio 2026 Premium" },
-              { src: capaFestaJunina, label: "FESTA JUNINA", alt: "Especial Festa Junina" },
-              { src: capaMusicaPinga, label: "SÓ MODÃO", alt: "Seleção Música e Pinga" },
-            ].map((c) => (
+            {loadingSalesRepertorios && Array.from({ length: 4 }).map((_, index) => (
+              <div key={index} className="aspect-[3/5] animate-pulse rounded-xl border border-border/60 bg-card/80" />
+            ))}
+            {!loadingSalesRepertorios && salesRepertorios.map((c) => (
               <div
-                key={c.label}
+                key={c.id}
                 className="group relative aspect-[3/5] overflow-hidden rounded-xl border border-border/60 bg-card shadow-xl transition-all duration-300 hover:scale-[1.03] hover:shadow-2xl hover:border-primary/60"
               >
                 <img
-                  src={c.src}
-                  alt={c.alt}
+                  src={c.cover_url}
+                  alt={`Capa do repertório ${c.name}`}
                   loading="lazy"
                   className="absolute inset-0 h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-transparent to-transparent opacity-80" />
-                <span className="absolute top-3 left-3 inline-flex items-center rounded-full bg-primary/90 px-2.5 py-1 text-[10px] font-bold tracking-wider text-primary-foreground shadow-md">
-                  {c.label}
-                </span>
+                {c.badge_text && (
+                  <span
+                    className="absolute top-3 left-3 inline-flex items-center rounded-full bg-primary/90 px-2.5 py-1 text-[10px] font-bold tracking-wider text-primary-foreground shadow-md"
+                    style={{ backgroundColor: c.badge_bg_color ?? undefined, color: c.badge_text_color ?? undefined }}
+                  >
+                    {c.badge_text}
+                  </span>
+                )}
+                <div className="absolute inset-x-0 bottom-0 p-3 sm:p-4">
+                  <p className="line-clamp-2 text-sm font-bold text-white drop-shadow-md">{c.name}</p>
+                </div>
               </div>
             ))}
           </motion.div>
+          {!loadingSalesRepertorios && salesRepertorios.length === 0 && (
+            <p className="text-center text-sm text-muted-foreground">
+              Os repertórios mais recentes aparecerão aqui assim que forem publicados.
+            </p>
+          )}
         </div>
       </section>
 
-      {/* SOCIAL PROOF */}
+      {/* PRODUCT PROOF */}
       <section className="py-20 sm:py-28 border-t border-border/40 relative">
         <div className="absolute inset-0 -z-10 bg-gradient-to-b from-transparent via-primary/5 to-transparent" />
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <motion.div {...fadeUp} className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-16 max-w-5xl mx-auto">
-            {[
-              { icon: Music2, value: "+100K", label: "Músicas no painel" },
-              { icon: Download, value: "+50K", label: "Downloads por mês" },
-              { icon: Users, value: "+43K", label: "Clientes ativos" },
-              { icon: Star, value: "4.9★", label: "Avaliação média" },
-            ].map((s) => (
-              <Card key={s.label} className="p-6 text-center bg-card/60 border-primary/20 hover:border-primary/50 transition-colors">
-                <s.icon className="h-7 w-7 text-primary mx-auto mb-2" />
-                <div className="text-3xl sm:text-4xl font-black text-gradient-brand">{s.value}</div>
-                <div className="text-xs sm:text-sm text-muted-foreground mt-1">{s.label}</div>
-              </Card>
-            ))}
-          </motion.div>
-
           <motion.div {...fadeUp} className="text-center max-w-2xl mx-auto mb-12">
             <span className="inline-block text-xs uppercase tracking-[0.2em] text-primary font-semibold mb-3">
-              Quem usa, recomenda
+              Compra simples e transparente
             </span>
             <h2 className="text-3xl sm:text-4xl lg:text-5xl font-black tracking-tight">
-              Milhares de profissionais <span className="text-gradient-brand">já confiam</span>
+              Do pagamento ao primeiro download em <span className="text-gradient-brand">3 passos</span>
             </h2>
           </motion.div>
 
           <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-5">
-            {TESTIMONIALS.map((t, i) => (
-              <motion.div key={t.name} {...fadeUp} transition={{ duration: 0.5, delay: i * 0.05 }}>
+            {[
+              { icon: Check, title: "1. Escolha o plano", text: "Selecione 30 dias ou 1 ano de acesso, sem taxa de cadastro." },
+              { icon: Shield, title: "2. Pague com segurança", text: "Finalize o pagamento no ambiente seguro e aguarde a confirmação." },
+              { icon: Download, title: "3. Entre e baixe", text: "Acesse o painel, ouça antes e baixe por faixa ou em packs completos." },
+            ].map((item, i) => (
+              <motion.div key={item.title} {...fadeUp} transition={{ duration: 0.5, delay: i * 0.05 }}>
                 <Card className="p-6 bg-card/60 border-border/60 h-full hover:border-primary/40 transition-colors">
-                  <div className="flex gap-0.5 mb-3">
-                    {Array.from({ length: t.rating }).map((_, j) => (
-                      <Star key={j} className="h-4 w-4 fill-primary text-primary" />
-                    ))}
+                  <div className="h-12 w-12 rounded-xl bg-primary/15 flex items-center justify-center mb-4">
+                    <item.icon className="h-6 w-6 text-primary" />
                   </div>
-                  <p className="text-sm text-foreground/90 leading-relaxed mb-4">"{t.text}"</p>
-                  <div className="flex items-center gap-3 pt-4 border-t border-border/60">
-                    <div className="h-10 w-10 rounded-full bg-gradient-cta flex items-center justify-center text-primary-foreground font-bold text-sm">
-                      {t.name.split(" ").map((n) => n[0]).join("").slice(0, 2)}
-                    </div>
-                    <div>
-                      <div className="text-sm font-bold">{t.name}</div>
-                      <div className="text-xs text-muted-foreground">{t.role}</div>
-                    </div>
-                  </div>
+                  <h3 className="font-bold text-lg mb-2">{item.title}</h3>
+                  <p className="text-sm text-muted-foreground leading-relaxed">{item.text}</p>
                 </Card>
               </motion.div>
             ))}
@@ -712,15 +709,15 @@ export default function LandingPage() {
               Escolha seu acesso
             </span>
             <h2 className="text-3xl sm:text-4xl lg:text-5xl font-black tracking-tight">
-              Planos para todos <span className="text-gradient-brand">os gostos !{"\n"}</span>
+              Escolha entre <span className="text-gradient-brand">mensal ou anual</span>
             </h2>
             <p className="mt-4 text-muted-foreground text-base sm:text-lg">
-              Pagamento único ou recorrente. Acesso liberado em segundos após a confirmação.
+              Tenha 30 dias ou 1 ano de acesso. A liberação acontece após a confirmação do pagamento.
             </p>
           </motion.div>
 
           <div className="grid sm:grid-cols-2 gap-6 max-w-4xl mx-auto items-stretch">
-            {visiblePlanos.map((p: any, idx: number) => {
+            {visiblePlanos.map((p, idx) => {
               const isAnual = p.slug === "anual";
               const periodLabel = isAnual ? "/ ano" : "/ mês";
               const subtitle = isAnual ? "Acesso completo por 1 ano" : "Acesso completo por 30 dias";
@@ -741,7 +738,7 @@ export default function LandingPage() {
                     {isAnual && (
                       <div className="absolute -top-3 left-1/2 -translate-x-1/2 bg-gradient-cta text-primary-foreground text-[11px] font-bold tracking-wider uppercase px-3 py-1 rounded-full flex items-center gap-1 shadow-glow whitespace-nowrap">
                         <Crown className="h-3 w-3" />
-                        Mais Vendido
+                        Melhor custo por mês
                       </div>
                     )}
 
@@ -749,11 +746,6 @@ export default function LandingPage() {
                     <p className="text-xs text-muted-foreground mt-1 mb-5 min-h-[32px]">{subtitle}</p>
 
                     <div className="mb-5">
-                      {isAnual && (
-                        <div className="text-xs text-muted-foreground">
-                          De <span className="line-through">R$ 418,80</span> por
-                        </div>
-                      )}
                       <div className="flex items-baseline gap-1">
                         <span className="text-xs text-muted-foreground">R$</span>
                         <span className={`font-black ${isAnual ? "text-5xl" : "text-4xl"}`}>
@@ -761,10 +753,15 @@ export default function LandingPage() {
                         </span>
                       </div>
                       <span className="text-xs text-muted-foreground">{periodLabel}</span>
+                      {isAnual && (
+                        <div className="mt-1 text-xs font-semibold text-primary">
+                          Equivale a R$ {(Number(p.price) / 12).toFixed(2).replace(".", ",")} por mês
+                        </div>
+                      )}
                     </div>
 
                     <ul className="space-y-2.5 text-sm flex-1 mb-6">
-                      <li className="flex gap-2"><Check className="h-4 w-4 text-primary shrink-0 mt-0.5" />+100 mil músicas</li>
+                      <li className="flex gap-2"><Check className="h-4 w-4 text-primary shrink-0 mt-0.5" />Repertórios organizados e atualizados</li>
                       <li className="flex gap-2"><Check className="h-4 w-4 text-primary shrink-0 mt-0.5" />Download faixa a faixa</li>
                       <li className="flex gap-2"><Check className="h-4 w-4 text-primary shrink-0 mt-0.5" />Packs completos</li>
                       <li className="flex gap-2"><Check className="h-4 w-4 text-primary shrink-0 mt-0.5" />Pesquisa inteligente</li>
@@ -793,8 +790,11 @@ export default function LandingPage() {
                           : "h-12 bg-primary/15 text-primary hover:bg-primary hover:text-primary-foreground border border-primary/40"
                       }`}
                     >
-                      QUERO ESTE PLANO
+                      QUERO ACESSAR AGORA
                     </Button>
+                    <p className="mt-3 text-center text-[11px] text-muted-foreground">
+                      Pagamento seguro. Acesso após a confirmação.
+                    </p>
                   </Card>
                 </motion.div>
               );
@@ -810,15 +810,14 @@ export default function LandingPage() {
                 <Shield className="h-8 w-8 text-primary" />
               </div>
               <div className="text-xs uppercase tracking-[0.2em] text-primary font-semibold mb-2">
-                Garantia incondicional
+                Direito de arrependimento
               </div>
               <h3 className="text-2xl sm:text-3xl font-black tracking-tight">
-                7 dias para testar. <span className="text-gradient-brand">Sem risco.</span>
+                Você tem 7 dias para decidir
               </h3>
               <p className="mt-3 text-sm sm:text-base text-muted-foreground max-w-xl mx-auto leading-relaxed">
-                Acesse o painel, baixe quantas músicas quiser e teste todos os recursos. Se por
-                qualquer motivo não gostar, é só pedir e devolvemos 100% do seu dinheiro. Sem
-                burocracia, sem perguntas.
+                Se você se arrepender dentro de 7 dias corridos da compra, solicite o cancelamento
+                pelo nosso atendimento. Devolveremos o valor pago conforme o direito de arrependimento.
               </p>
             </Card>
           </motion.div>
@@ -868,12 +867,12 @@ export default function LandingPage() {
               Acesso liberado em segundos
             </div>
             <h2 className="text-3xl sm:text-5xl lg:text-6xl font-black tracking-tight leading-[1.05]">
-              Pronto para parar de perder tempo e{" "}
-              <span className="text-gradient-brand">ter agora o melhor Repertório no Seu Pendrive ?</span>
+              Pronto para organizar seu repertório e{" "}
+              <span className="text-gradient-brand">baixar sem perder tempo?</span>
             </h2>
             <p className="mt-6 text-base sm:text-lg text-muted-foreground max-w-2xl mx-auto leading-relaxed">
-              Mais de 100 mil músicas, atualizações mensais e download em 1 clique
-              esperando por você. Junte-se aos +43 mil profissionais que já garantiram o acesso.
+              Escolha o plano mensal ou anual, acesse o painel após a confirmação do pagamento
+              e encontre músicas organizadas para ouvir e baixar.
             </p>
             <div className="mt-10 flex flex-col sm:flex-row gap-3 justify-center">
               <Button
