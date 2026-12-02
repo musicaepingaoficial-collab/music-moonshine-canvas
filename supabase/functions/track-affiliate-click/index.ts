@@ -1,5 +1,6 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { getClientIp, rateLimit } from "../_shared/rate-limit.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -18,7 +19,7 @@ serve(async (req) => {
 
   try {
     const { code, referrer } = await req.json();
-    if (!code || typeof code !== "string") {
+    if (!code || typeof code !== "string" || code.length > 100) {
       return new Response(JSON.stringify({ error: "code required" }), {
         status: 400,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
@@ -29,6 +30,15 @@ serve(async (req) => {
       Deno.env.get("SUPABASE_URL")!,
       Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
     );
+
+    const requestIp = getClientIp(req);
+    const limit = await rateLimit(supabase, `affiliate-click:${requestIp}`, 60, 20);
+    if (!limit.allowed) {
+      return new Response(JSON.stringify({ error: "rate limit exceeded" }), {
+        status: 429,
+        headers: { ...corsHeaders, "Content-Type": "application/json", "Retry-After": "60" },
+      });
+    }
 
     const { data: af } = await supabase
       .from("afiliados")
@@ -43,10 +53,7 @@ serve(async (req) => {
       });
     }
 
-    const ip =
-      req.headers.get("x-forwarded-for")?.split(",")[0].trim() ||
-      req.headers.get("cf-connecting-ip") ||
-      "";
+    const ip = requestIp === "unknown" ? "" : requestIp;
     const ipHash = ip ? await hashIp(ip) : null;
 
     await supabase.from("afiliado_clicks").insert({

@@ -1,4 +1,5 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -11,6 +12,19 @@ serve(async (req) => {
   }
 
   try {
+    const authorization = req.headers.get("Authorization") || "";
+    const supabase = createClient(
+      Deno.env.get("SUPABASE_URL")!,
+      Deno.env.get("SUPABASE_ANON_KEY")!,
+      { global: { headers: { Authorization: authorization } } },
+    );
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) {
+      return new Response(JSON.stringify({ error: "Não autorizado" }), {
+        status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
     const { payment_id } = await req.json();
     if (!payment_id) {
       return new Response(JSON.stringify({ error: "payment_id obrigatório" }), {
@@ -34,6 +48,14 @@ serve(async (req) => {
     if (!res.ok) {
       return new Response(JSON.stringify({ error: data?.message || "Erro MP" }), {
         status: res.status,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+    const ownerId = String(data.external_reference || "").split(":")[0];
+    if (ownerId !== user.id) {
+      return new Response(JSON.stringify({ error: "Pagamento não encontrado" }), {
+        status: 404,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }

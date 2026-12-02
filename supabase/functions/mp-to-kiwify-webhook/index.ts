@@ -2,6 +2,7 @@
 // Receives Mercado Pago webhook, fetches payment, translates to Kiwify-like
 // payload and forwards to the configured destination URL (e.g. UTMfy).
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { verifyMercadoPagoSignature } from "../_shared/mercado-pago-signature.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -165,6 +166,20 @@ Deno.serve(async (req) => {
     const url = new URL(req.url);
     const isTest = url.searchParams.get("test") === "1";
 
+    if (isTest) {
+      const token = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
+      const { data: { user } } = await supabase.auth.getUser(token);
+      const { data: adminRole } = user
+        ? await supabase.from("user_roles").select("role").eq("user_id", user.id).eq("role", "admin").maybeSingle()
+        : { data: null };
+      if (!user || !adminRole) {
+        return new Response(JSON.stringify({ error: "unauthorized" }), {
+          status: 401,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+    }
+
     // Load config
     const { data: cfg, error: cfgErr } = await supabase
       .from("kiwify_bridge_config")
@@ -210,6 +225,18 @@ Deno.serve(async (req) => {
       if (!paymentId) {
         return new Response(JSON.stringify({ ok: true, ignored: true }), {
           status: 200,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+      const signatureValid = await verifyMercadoPagoSignature({
+        secret: MP_WEBHOOK_SECRET,
+        paymentId: String(paymentId),
+        requestId: req.headers.get("x-request-id") || "",
+        signatureHeader: req.headers.get("x-signature") || "",
+      });
+      if (!signatureValid) {
+        return new Response(JSON.stringify({ error: "invalid signature" }), {
+          status: 401,
           headers: { ...corsHeaders, "Content-Type": "application/json" },
         });
       }

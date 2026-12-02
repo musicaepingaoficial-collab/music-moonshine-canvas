@@ -52,6 +52,7 @@ export function PublicCheckoutDialog({ open, onOpenChange, plan }: Props) {
     qrCode?: string; qrCodeBase64?: string; ticketUrl?: string; paymentId?: number; purchaseEventId?: string;
   } | null>(null);
   const [pendingId, setPendingId] = useState<string | null>(null);
+  const [claimToken, setClaimToken] = useState<string | null>(null);
   const cardFormRef = useRef<any>(null);
 
   // Etapa 3
@@ -62,7 +63,7 @@ export function PublicCheckoutDialog({ open, onOpenChange, plan }: Props) {
     setStep("form"); setSubmitting(false);
     setName(""); setCpf(""); setWhatsapp(""); setEmail("");
     setAcceptedTerms(false); setPayMethod("pix"); setPixData(null);
-    setPendingId(null); setPassword(""); setConfirmPassword("");
+    setPendingId(null); setClaimToken(null); setPassword(""); setConfirmPassword("");
   };
 
   const handleClose = (isOpen: boolean) => {
@@ -235,6 +236,7 @@ export function PublicCheckoutDialog({ open, onOpenChange, plan }: Props) {
 
   const handlePaymentResult = (result: PaymentResponse, purchaseEventId?: string) => {
     if (result.pending_id) setPendingId(result.pending_id);
+    if (result.claim_token) setClaimToken(result.claim_token);
     if (result.status === "approved") {
       trackPurchase(result, purchaseEventId);
       setStep("set-password");
@@ -273,10 +275,10 @@ export function PublicCheckoutDialog({ open, onOpenChange, plan }: Props) {
 
   // ---------- Polling do PIX ----------
   useEffect(() => {
-    if (step !== "pix-wait" || !pendingId) return;
+    if (step !== "pix-wait" || !pendingId || !claimToken) return;
     let active = true;
     const interval = setInterval(async () => {
-      const res = await pollPendingApproved(pendingId);
+      const res = await pollPendingApproved(claimToken, pendingId);
       if (!active) return;
       if (res?.status === "approved") {
         clearInterval(interval);
@@ -290,7 +292,7 @@ export function PublicCheckoutDialog({ open, onOpenChange, plan }: Props) {
       }
     }, 5000);
     return () => { active = false; clearInterval(interval); };
-  }, [step, pendingId, pixData?.paymentId, navigate]);
+  }, [step, pendingId, claimToken, pixData?.paymentId, navigate]);
 
   const handleCopyPix = async () => {
     if (!pixData?.qrCode) return;
@@ -305,13 +307,15 @@ export function PublicCheckoutDialog({ open, onOpenChange, plan }: Props) {
   // ---------- Etapa 3: definir senha e finalizar ----------
   const handleSetPassword = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (password.length < 6) return toast.error("Senha deve ter ao menos 6 caracteres.");
+    if (password.length < 8 || !/[A-Za-z]/.test(password) || !/\d/.test(password)) {
+      return toast.error("A senha deve ter ao menos 8 caracteres, incluindo letra e número.");
+    }
     if (password !== confirmPassword) return toast.error("As senhas não coincidem.");
-    if (!pendingId) return toast.error("Sessão expirada. Recarregue a página.");
+    if (!pendingId || !claimToken) return toast.error("Sessão expirada. Recarregue a página.");
 
     setSubmitting(true);
     try {
-      const result = await claimPendingSubscription({ pending_id: pendingId, password });
+      const result = await claimPendingSubscription({ pending_id: pendingId, claim_token: claimToken, password });
       // login automático
       const { error: signInErr } = await supabase.auth.signInWithPassword({
         email: result.email, password,

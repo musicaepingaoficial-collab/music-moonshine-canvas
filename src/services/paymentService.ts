@@ -30,6 +30,7 @@ export interface PaymentResponse {
   qr_code_base64?: string;
   ticket_url?: string;
   pending_id?: string;
+  claim_token?: string;
 }
 
 async function postPayment(body: any, anonymous: boolean): Promise<PaymentResponse> {
@@ -120,10 +121,12 @@ export async function getSubscriptionStatus() {
 
 export async function getPaymentStatusById(paymentId: number | string): Promise<{ status: string; status_detail?: string } | null> {
   try {
+    const { data: { session } } = await supabase.auth.getSession();
+    if (!session) return null;
     const res = await fetch(`${SUPABASE_URL}/functions/v1/check-payment-status`, {
       method: "POST",
       headers: {
-        Authorization: `Bearer ${ANON_KEY}`,
+        Authorization: `Bearer ${session.access_token}`,
         "Content-Type": "application/json",
         apikey: ANON_KEY,
       },
@@ -191,7 +194,7 @@ export async function claimPendingSubscription(params: {
 }
 
 // Verifica status de um pending_subscription sem criar conta
-export async function pollPendingApproved(pendingId: string): Promise<{ status: string } | null> {
+export async function pollPendingApproved(claimToken: string, pendingId?: string): Promise<{ status: string } | null> {
   const res = await fetch(`${SUPABASE_URL}/functions/v1/claim-pending-subscription`, {
     method: "POST",
     headers: {
@@ -199,7 +202,7 @@ export async function pollPendingApproved(pendingId: string): Promise<{ status: 
       "Content-Type": "application/json",
       apikey: ANON_KEY,
     },
-    body: JSON.stringify({ pending_id: pendingId, check_only: true }),
+    body: JSON.stringify({ pending_id: pendingId, claim_token: claimToken, check_only: true }),
   });
   if (!res.ok) return null;
   return res.json();

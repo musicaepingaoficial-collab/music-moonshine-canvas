@@ -1,6 +1,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { corsHeadersFor } from "../_shared/cors.ts";
+import { getClientIp, rateLimit } from "../_shared/rate-limit.ts";
 
 async function sha256(value: string): Promise<string> {
   const data = new TextEncoder().encode(value.trim().toLowerCase());
@@ -76,6 +77,24 @@ serve(async (req) => {
       Deno.env.get("SUPABASE_URL")!,
       Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
     );
+
+    const serviceRequest = req.headers.get("Authorization") ===
+      `Bearer ${Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || ""}`;
+    if (body.event_name === "Purchase" && !serviceRequest) {
+      return new Response(JSON.stringify({ error: "purchase events are server-side only" }), {
+        status: 401,
+        headers: { ...cors, "Content-Type": "application/json" },
+      });
+    }
+    if (!serviceRequest) {
+      const limit = await rateLimit(supabase, `meta-capi:${getClientIp(req)}`, 60, 30);
+      if (!limit.allowed) {
+        return new Response(JSON.stringify({ error: "rate limit exceeded" }), {
+          status: 429,
+          headers: { ...cors, "Content-Type": "application/json", "Retry-After": "60" },
+        });
+      }
+    }
 
     const { data: settings } = await supabase
       .from("pixel_settings")

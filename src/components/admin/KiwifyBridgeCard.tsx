@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/dialog";
 import { Copy, PlugZap, Send, Webhook } from "lucide-react";
 import { toast } from "sonner";
+import { supabase } from "@/integrations/supabase/client";
 import {
   useKiwifyBridgeConfig,
   useKiwifyBridgeLogs,
@@ -87,7 +88,12 @@ export function KiwifyBridgeCard() {
     }
     setTesting(true);
     try {
-      const res = await fetch(`${WEBHOOK_URL}?test=1`, { method: "POST" });
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session) throw new Error("Sessão expirada");
+      const res = await fetch(`${WEBHOOK_URL}?test=1`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${session.access_token}` },
+      });
       const json = await res.json().catch(() => ({}));
       if (json?.ok && json?.forwarded) {
         toast.success(`Teste enviado (HTTP ${json.response_status})`);

@@ -14,6 +14,12 @@ serve(async (req) => {
   try {
     const { pending_id, claim_token, password, check_only } = await req.json();
 
+    if (!claim_token || typeof claim_token !== "string" || claim_token.length < 32) {
+      return new Response(JSON.stringify({ error: "Link de finalização inválido." }), {
+        status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
     if (!check_only) {
       const pw = String(password || "");
       if (pw.length < 8 || !/[A-Za-z]/.test(pw) || !/\d/.test(pw)) {
@@ -28,14 +34,8 @@ serve(async (req) => {
       Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
     );
 
-    let query = supabase.from("pending_subscriptions").select("*");
+    let query = supabase.from("pending_subscriptions").select("*").eq("claim_token", claim_token);
     if (pending_id) query = query.eq("id", pending_id);
-    else if (claim_token) query = query.eq("claim_token", claim_token);
-    else {
-      return new Response(JSON.stringify({ error: "Identificador ausente." }), {
-        status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
-    }
 
     const { data: pending, error: findErr } = await query.maybeSingle();
 

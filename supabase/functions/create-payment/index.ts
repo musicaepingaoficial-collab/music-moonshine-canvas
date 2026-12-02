@@ -153,6 +153,7 @@ serve(async (req) => {
 
     // ---- Modo anônimo: validar dados completos antes de prosseguir ----
     let pendingId: string | null = null;
+    let claimToken: string | null = null;
     if (anonymous) {
       if (!firstName || !lastName) {
         return new Response(JSON.stringify({ error: "Nome completo é obrigatório." }), {
@@ -198,7 +199,7 @@ serve(async (req) => {
           payment_method: isPix ? "pix" : "card",
           status: "pending",
         })
-        .select("id")
+        .select("id, claim_token")
         .single();
 
       if (pendErr || !pending) {
@@ -208,6 +209,7 @@ serve(async (req) => {
         });
       }
       pendingId = pending.id;
+      claimToken = pending.claim_token;
     }
 
     const mercadoPagoAccessToken = Deno.env.get("MERCADO_PAGO_ACCESS_TOKEN");
@@ -400,6 +402,7 @@ serve(async (req) => {
         qr_code_base64: transactionData.qr_code_base64,
         ticket_url: transactionData.ticket_url,
         pending_id: pendingId,
+        claim_token: claimToken,
       }),
       { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } },
     );
