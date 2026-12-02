@@ -15,6 +15,7 @@ describe("buildSubscriptionPaymentConfirmation", () => {
     expect(message.html).toContain("Mensal");
     expect(message.html).toContain("31/12/2026");
     expect(message.html).toContain("https://www.musicaepinga.com.br/dashboard");
+    expect(message.html.match(/<!DOCTYPE html>/g)).toHaveLength(1);
   });
 
   it("descreve o plano vitalício sem data de expiração", () => {

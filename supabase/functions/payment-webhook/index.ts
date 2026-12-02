@@ -799,6 +799,7 @@ serve(async (req) => {
               to: profile.email,
               subject: confirmation.subject,
               html: confirmation.html,
+              useTemplate: false,
             }),
           });
           if (!emailResponse.ok) console.error("[payment confirmation email] send failed", emailResponse.status);
