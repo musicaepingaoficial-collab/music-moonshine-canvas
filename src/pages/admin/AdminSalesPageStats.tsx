@@ -2,14 +2,13 @@ import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { 
   Eye, 
-  Users, 
   ArrowLeft, 
-  BarChart3, 
   Globe, 
   Smartphone, 
-  Calendar as CalendarIcon,
-  ChevronRight,
-  Filter
+  DollarSign,
+  ShoppingCart,
+  CreditCard,
+  TrendingUp,
 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
@@ -35,6 +34,35 @@ import { ptBR } from "date-fns/locale";
 
 const COLORS = ['#8884d8', '#82ca9d', '#ffc658', '#ff8042', '#0088FE', '#00C49F'];
 
+type MetaInsightRow = {
+  date: string;
+  campaign_id: string;
+  campaign_name: string;
+  spend: number;
+  checkouts: number;
+  purchases: number;
+  revenue: number;
+};
+
+type MetaInsights = {
+  configured: boolean;
+  summary?: {
+    spend: number;
+    checkouts: number;
+    purchases: number;
+    revenue: number;
+    cost_per_checkout: number | null;
+    cost_per_purchase: number | null;
+    roas: number | null;
+  };
+  rows: MetaInsightRow[];
+};
+
+const money = (value: number | null | undefined) =>
+  value == null
+    ? "—"
+    : new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(value);
+
 export default function AdminSalesPageStats() {
   const navigate = useNavigate();
   const [dateRange, setDateRange] = useState<number>(7); // days
@@ -52,7 +80,21 @@ export default function AdminSalesPageStats() {
     }
   });
 
-  if (isLoading) {
+  const { data: metaInsights, isLoading: loadingMeta, error: metaError } = useQuery<MetaInsights>({
+    queryKey: ["meta-ads-insights", dateRange],
+    queryFn: async () => {
+      const { data, error } = await supabase.functions.invoke("meta-ads-insights", {
+        body: { days: dateRange },
+      });
+      if (error) throw error;
+      if (data?.error) throw new Error(data.error);
+      return data as MetaInsights;
+    },
+    staleTime: 5 * 60 * 1000,
+    retry: false,
+  });
+
+  if (isLoading || loadingMeta) {
     return (
       <div className="flex h-[400px] items-center justify-center">
         <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
@@ -71,7 +113,7 @@ export default function AdminSalesPageStats() {
   });
 
   // 2. Referrer Stats
-  const referrers = views?.reduce((acc: any, v) => {
+  const referrers = views?.reduce<Record<string, number>>((acc, v) => {
     let ref = "Direto / Outros";
     if (v.referrer) {
       try {
@@ -90,11 +132,11 @@ export default function AdminSalesPageStats() {
 
   const referrerData = Object.entries(referrers || {})
     .map(([name, value]) => ({ name, value }))
-    .sort((a: any, b: any) => b.value - a.value)
+    .sort((a, b) => b.value - a.value)
     .slice(0, 5);
 
   // 3. Device Stats
-  const devices = views?.reduce((acc: any, v) => {
+  const devices = views?.reduce<Record<string, number>>((acc, v) => {
     const ua = v.user_agent?.toLowerCase() || "";
     let device = "Desktop";
     if (ua.includes("mobi") || ua.includes("android") || ua.includes("iphone")) device = "Mobile";
@@ -103,6 +145,16 @@ export default function AdminSalesPageStats() {
   }, {});
 
   const deviceData = Object.entries(devices || {}).map(([name, value]) => ({ name, value }));
+
+  const campaignData = Object.values((metaInsights?.rows ?? []).reduce<Record<string, MetaInsightRow>>((acc, row) => {
+    const current = acc[row.campaign_id] ?? { ...row, date: "" };
+    current.spend += acc[row.campaign_id] ? row.spend : 0;
+    current.checkouts += acc[row.campaign_id] ? row.checkouts : 0;
+    current.purchases += acc[row.campaign_id] ? row.purchases : 0;
+    current.revenue += acc[row.campaign_id] ? row.revenue : 0;
+    acc[row.campaign_id] = current;
+    return acc;
+  }, {})).sort((a, b) => b.spend - a.spend);
 
   return (
     <div className="space-y-6 pb-10">
@@ -135,6 +187,71 @@ export default function AdminSalesPageStats() {
             </button>
           ))}
         </div>
+      </div>
+
+      <div className="space-y-4">
+        <div>
+          <h2 className="text-xl font-bold">Meta Ads</h2>
+          <p className="text-sm text-muted-foreground">Investimento e conversões informados pela API de Insights da Meta.</p>
+        </div>
+        {metaError && (
+          <Card className="border-destructive/40 bg-destructive/5 p-4 text-sm text-destructive">
+            Não foi possível consultar a Meta: {(metaError as Error).message}
+          </Card>
+        )}
+        {!metaError && !metaInsights?.configured && (
+          <Card className="border-amber-500/30 bg-amber-500/5 p-4 text-sm">
+            Informe a conta de anúncios em <strong>Pixels → Meta Pixel</strong> para ativar estas métricas.
+          </Card>
+        )}
+        {metaInsights?.configured && (
+          <>
+            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
+              {[
+                { label: "Investimento", value: money(metaInsights.summary?.spend), icon: DollarSign },
+                { label: "Checkouts", value: String(metaInsights.summary?.checkouts ?? 0), icon: ShoppingCart },
+                { label: "Custo por checkout", value: money(metaInsights.summary?.cost_per_checkout), icon: CreditCard },
+                { label: "Vendas", value: String(metaInsights.summary?.purchases ?? 0), icon: TrendingUp },
+                { label: "Custo por venda", value: money(metaInsights.summary?.cost_per_purchase), icon: DollarSign },
+              ].map((item) => (
+                <Card key={item.label}>
+                  <CardContent className="pt-5">
+                    <item.icon className="mb-3 h-5 w-5 text-primary" />
+                    <p className="text-xs text-muted-foreground">{item.label}</p>
+                    <p className="mt-1 text-2xl font-black">{item.value}</p>
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-lg">Resultado por campanha</CardTitle>
+                <CardDescription>Valores consolidados no período selecionado.</CardDescription>
+              </CardHeader>
+              <CardContent className="overflow-x-auto">
+                <table className="w-full min-w-[720px] text-sm">
+                  <thead><tr className="border-b text-left text-muted-foreground">
+                    <th className="pb-3">Campanha</th><th className="pb-3">Investimento</th>
+                    <th className="pb-3">Checkouts</th><th className="pb-3">Custo/checkout</th>
+                    <th className="pb-3">Vendas</th><th className="pb-3">Custo/venda</th>
+                  </tr></thead>
+                  <tbody className="divide-y">
+                    {campaignData.map((row) => (
+                      <tr key={row.campaign_id}>
+                        <td className="py-3 font-medium">{row.campaign_name}</td>
+                        <td className="py-3">{money(row.spend)}</td>
+                        <td className="py-3">{row.checkouts}</td>
+                        <td className="py-3">{money(row.checkouts ? row.spend / row.checkouts : null)}</td>
+                        <td className="py-3">{row.purchases}</td>
+                        <td className="py-3">{money(row.purchases ? row.spend / row.purchases : null)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </CardContent>
+            </Card>
+          </>
+        )}
       </div>
 
       {/* Main Stats Summary */}

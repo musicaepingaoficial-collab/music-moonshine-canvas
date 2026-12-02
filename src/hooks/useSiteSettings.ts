@@ -36,6 +36,7 @@ export interface PixelSettings {
 export interface PixelSecrets {
   id: string;
   meta_access_token: string | null;
+  meta_ad_account_id: string | null;
   tiktok_access_token: string | null;
   kwai_access_token: string | null;
   utmify_token: string | null;
@@ -45,7 +46,7 @@ export function useSiteSettings() {
   return useQuery<SiteSettings | null>({
     queryKey: ["site-settings"],
     queryFn: async () => {
-      const { data, error } = await (supabase.from("site_settings" as any) as any)
+      const { data, error } = await supabase.from("site_settings")
         .select("*")
         .order("updated_at", { ascending: false })
         .limit(1)
@@ -61,7 +62,7 @@ export function useUpdateSiteSettings() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (input: { id: string; values: Partial<SiteSettings> }) => {
-      const { error } = await (supabase.from("site_settings" as any) as any)
+      const { error } = await supabase.from("site_settings")
         .update(input.values)
         .eq("id", input.id);
       if (error) throw error;
@@ -74,7 +75,7 @@ export function usePixelSettings() {
   return useQuery<PixelSettings | null>({
     queryKey: ["pixel-settings"],
     queryFn: async () => {
-      const { data, error } = await (supabase.from("pixel_settings" as any) as any)
+      const { data, error } = await supabase.from("pixel_settings")
         .select("*")
         .order("updated_at", { ascending: false })
         .limit(1)
@@ -90,7 +91,7 @@ export function useUpdatePixelSettings() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (input: { id: string; values: Partial<PixelSettings> }) => {
-      const { error } = await (supabase.from("pixel_settings" as any) as any)
+      const { error } = await supabase.from("pixel_settings")
         .update(input.values)
         .eq("id", input.id);
       if (error) throw error;
@@ -104,7 +105,7 @@ export function usePixelSecrets() {
   return useQuery<PixelSecrets | null>({
     queryKey: ["pixel-secrets"],
     queryFn: async () => {
-      const { data, error } = await (supabase.from("pixel_settings_secrets" as any) as any)
+      const { data, error } = await supabase.from("pixel_settings_secrets")
         .select("*")
         .order("updated_at", { ascending: false })
         .limit(1)
@@ -120,7 +121,7 @@ export function useUpdatePixelSecrets() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (values: Partial<PixelSecrets>) => {
-      const client = supabase.from("pixel_settings_secrets" as any) as any;
+      const client = supabase.from("pixel_settings_secrets");
       // Pega ou cria uma única linha
       const { data: existing } = await client
         .select("id")

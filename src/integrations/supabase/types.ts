@@ -1094,6 +1094,7 @@ export type Database = {
           id: string
           kwai_access_token: string | null
           meta_access_token: string | null
+          meta_ad_account_id: string | null
           tiktok_access_token: string | null
           updated_at: string
           updated_by: string | null
@@ -1103,6 +1104,7 @@ export type Database = {
           id?: string
           kwai_access_token?: string | null
           meta_access_token?: string | null
+          meta_ad_account_id?: string | null
           tiktok_access_token?: string | null
           updated_at?: string
           updated_by?: string | null
@@ -1112,6 +1114,7 @@ export type Database = {
           id?: string
           kwai_access_token?: string | null
           meta_access_token?: string | null
+          meta_ad_account_id?: string | null
           tiktok_access_token?: string | null
           updated_at?: string
           updated_by?: string | null

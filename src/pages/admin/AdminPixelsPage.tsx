@@ -68,8 +68,12 @@ const AdminPixelsPage = () => {
         await updateSecrets.mutateAsync(secretValues);
       }
       toast({ title: `${label} salvo`, description: "Configurações atualizadas." });
-    } catch (e: any) {
-      toast({ title: "Erro", description: e.message, variant: "destructive" });
+    } catch (error: unknown) {
+      toast({
+        title: "Erro",
+        description: error instanceof Error ? error.message : "Não foi possível salvar.",
+        variant: "destructive",
+      });
     }
   };
 
@@ -109,7 +113,7 @@ const AdminPixelsPage = () => {
           />
         </CardHeader>
         <CardContent className="space-y-4">
-          <div className="grid gap-4 md:grid-cols-2">
+          <div className="grid gap-4 md:grid-cols-3">
             <div className="space-y-2">
               <Label htmlFor="meta-id">Pixel ID</Label>
               <Input
@@ -128,6 +132,16 @@ const AdminPixelsPage = () => {
                 value={tokens.meta_access_token || ""}
                 onChange={(e) => setToken("meta_access_token", e.target.value)}
               />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="meta-ad-account">Conta de anúncios</Label>
+              <Input
+                id="meta-ad-account"
+                placeholder="act_123456789"
+                value={tokens.meta_ad_account_id || ""}
+                onChange={(e) => setToken("meta_ad_account_id", e.target.value)}
+              />
+              <p className="text-xs text-muted-foreground">Usada para consultar investimento e resultados na API de Insights.</p>
             </div>
           </div>
 
@@ -171,7 +185,10 @@ const AdminPixelsPage = () => {
                   meta_test_event_code: form.meta_test_event_code ?? null,
                 },
                 "Meta",
-                { meta_access_token: tokens.meta_access_token },
+                {
+                  meta_access_token: tokens.meta_access_token,
+                  meta_ad_account_id: tokens.meta_ad_account_id,
+                },
               )
             }
             className="gap-2 bg-primary text-primary-foreground hover:bg-primary/90"
