@@ -4,6 +4,14 @@ import { corsHeadersFor } from "../_shared/cors.ts";
 import { getMetaInsightsSince } from "../_shared/meta-insights-date-range.ts";
 
 type MetaAction = { action_type?: string; value?: string };
+type MetaInsightSourceRow = {
+  date_start?: string;
+  campaign_id?: string;
+  campaign_name?: string;
+  spend?: string;
+  actions?: MetaAction[];
+  action_values?: MetaAction[];
+};
 
 function actionValue(actions: MetaAction[] | undefined, names: string[]) {
   return (actions ?? []).reduce((total, action) => {
@@ -39,10 +47,17 @@ serve(async (req) => {
     if (!role) throw new Error("Acesso negado");
 
     const body = await req.json().catch(() => ({}));
-    const allTime = body.days === "all";
+    const customRange = typeof body.since === "string" && typeof body.until === "string";
+    const allTime = !customRange && body.days === "all";
     const days = [7, 15, 30, 90].includes(Number(body.days)) ? Number(body.days) : 7;
-    const until = new Date();
-    const since = getMetaInsightsSince(until, allTime, days);
+    const until = customRange ? new Date(`${body.until}T23:59:59.999Z`) : new Date();
+    const since = customRange ? new Date(`${body.since}T00:00:00.000Z`) : getMetaInsightsSince(until, allTime, days);
+    if (Number.isNaN(since.getTime()) || Number.isNaN(until.getTime()) || since > until) {
+      throw new Error("Período inválido");
+    }
+    if (since < getMetaInsightsSince(until, true, days)) {
+      throw new Error("O período não pode ultrapassar 37 meses");
+    }
     const iso = (date: Date) => date.toISOString().slice(0, 10);
 
     const { data: secrets } = await admin
@@ -73,7 +88,7 @@ serve(async (req) => {
     });
 
     let next: string | null = `https://graph.facebook.com/v26.0/act_${account}/insights?${params}`;
-    const sourceRows: any[] = [];
+    const sourceRows: MetaInsightSourceRow[] = [];
     for (let page = 0; next && page < 10; page += 1) {
       const response = await fetch(next);
       const payload = await response.json();
@@ -84,7 +99,7 @@ serve(async (req) => {
           headers: { ...cors, "Content-Type": "application/json" },
         });
       }
-      sourceRows.push(...(payload.data ?? []));
+      sourceRows.push(...((payload.data ?? []) as MetaInsightSourceRow[]));
       next = payload.paging?.next ?? null;
     }
 

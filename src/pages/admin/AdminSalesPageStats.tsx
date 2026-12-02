@@ -9,11 +9,14 @@ import {
   ShoppingCart,
   CreditCard,
   TrendingUp,
+  CalendarIcon,
 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { Calendar } from "@/components/ui/calendar";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { 
   AreaChart, 
   Area, 
@@ -29,8 +32,10 @@ import {
   Pie
 } from "recharts";
 import { useState } from "react";
-import { differenceInCalendarDays, format, subDays, startOfDay, endOfDay, isWithinInterval } from "date-fns";
+import { differenceInCalendarDays, format, subDays, subMonths, startOfDay, endOfDay, isWithinInterval } from "date-fns";
 import { ptBR } from "date-fns/locale";
+import type { DateRange } from "react-day-picker";
+import { averageTicket, resultAfterAds, returnOnAdSpend } from "@/lib/metaAdsMetrics";
 
 const COLORS = ['#8884d8', '#82ca9d', '#ffc658', '#ff8042', '#0088FE', '#00C49F'];
 
@@ -65,19 +70,30 @@ const money = (value: number | null | undefined) =>
 
 export default function AdminSalesPageStats() {
   const navigate = useNavigate();
-  const [dateRange, setDateRange] = useState<number | "all">(7);
+  const [dateRange, setDateRange] = useState<number | "all" | "custom">(7);
+  const [customRange, setCustomRange] = useState<DateRange>();
+  const now = new Date();
+  const presetDays = typeof dateRange === "number" ? dateRange : 7;
+  const periodStart = dateRange === "custom" && customRange?.from
+    ? startOfDay(customRange.from)
+    : dateRange === "all"
+      ? startOfDay(subMonths(now, 37))
+      : startOfDay(subDays(now, presetDays - 1));
+  const periodEnd = dateRange === "custom" && customRange?.to
+    ? endOfDay(customRange.to)
+    : endOfDay(now);
+  const sinceKey = format(periodStart, "yyyy-MM-dd");
+  const untilKey = format(periodEnd, "yyyy-MM-dd");
 
   const { data: views, isLoading } = useQuery({
-    queryKey: ["sales-page-views-full", dateRange],
+    queryKey: ["sales-page-views-full", sinceKey, untilKey],
     queryFn: async () => {
-      let query = supabase
+      const query = supabase
         .from("sales_page_views")
         .select("*")
+        .gte("created_at", periodStart.toISOString())
+        .lte("created_at", periodEnd.toISOString())
         .order("created_at", { ascending: true });
-
-      if (dateRange !== "all") {
-        query = query.gte("created_at", subDays(new Date(), dateRange).toISOString());
-      }
 
       const { data, error } = await query;
       if (error) throw error;
@@ -86,10 +102,12 @@ export default function AdminSalesPageStats() {
   });
 
   const { data: metaInsights, isLoading: loadingMeta, error: metaError } = useQuery<MetaInsights>({
-    queryKey: ["meta-ads-insights", dateRange],
+    queryKey: ["meta-ads-insights", sinceKey, untilKey],
     queryFn: async () => {
       const { data, error } = await supabase.functions.invoke("meta-ads-insights", {
-        body: { days: dateRange },
+        body: dateRange === "custom"
+          ? { since: sinceKey, until: untilKey }
+          : { days: dateRange },
       });
       if (error) throw error;
       if (data?.error) throw new Error(data.error);
@@ -108,13 +126,11 @@ export default function AdminSalesPageStats() {
   }
 
   // 1. Chart Data (Views by Day)
-  const chartDays = dateRange === "all"
-    ? Math.max(0, differenceInCalendarDays(new Date(), new Date(views?.[0]?.created_at ?? new Date())))
-    : dateRange;
+  const chartDays = Math.max(0, differenceInCalendarDays(periodEnd, periodStart));
   const chartData = Array.from({ length: chartDays + 1 }).map((_, i) => {
-    const date = subDays(new Date(), chartDays - i);
+    const date = subDays(periodEnd, chartDays - i);
     const dateKey = format(date, "yyyy-MM-dd");
-    const dateLabel = format(date, dateRange === "all" ? "dd/MM/yy" : "dd/MM");
+    const dateLabel = format(date, dateRange === "all" || dateRange === "custom" ? "dd/MM/yy" : "dd/MM");
     const count = views?.filter(v => 
       format(new Date(v.created_at), "yyyy-MM-dd") === dateKey
     ).length || 0;
@@ -164,6 +180,12 @@ export default function AdminSalesPageStats() {
     acc[row.campaign_id] = current;
     return acc;
   }, {})).sort((a, b) => b.spend - a.spend);
+  const summaryRevenue = metaInsights?.summary?.revenue ?? 0;
+  const summarySpend = metaInsights?.summary?.spend ?? 0;
+  const summaryPurchases = metaInsights?.summary?.purchases ?? 0;
+  const summaryResult = resultAfterAds(summaryRevenue, summarySpend);
+  const summaryRoas = returnOnAdSpend(summaryRevenue, summarySpend);
+  const summaryTicket = averageTicket(summaryRevenue, summaryPurchases);
 
   return (
     <div className="space-y-6 pb-10">
@@ -178,24 +200,51 @@ export default function AdminSalesPageStats() {
           </div>
         </div>
 
-        <div className="flex items-center gap-1 bg-muted/50 p-1 rounded-xl">
-          {[
-            { label: "7d", val: 7 },
-            { label: "15d", val: 15 },
-            { label: "30d", val: 30 },
-            { label: "90d", val: 90 },
-            { label: "Máx. 37m", val: "all" as const },
-          ].map((r) => (
-            <button
-              key={r.val}
-              onClick={() => setDateRange(r.val)}
-              className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-all ${
-                dateRange === r.val ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
-              }`}
-            >
-              {r.label}
-            </button>
-          ))}
+        <div className="flex flex-wrap items-center gap-1 bg-muted/50 p-1 rounded-xl">
+          <div className="flex items-center gap-1">
+            {[
+              { label: "7d", val: 7 },
+              { label: "15d", val: 15 },
+              { label: "30d", val: 30 },
+              { label: "90d", val: 90 },
+              { label: "Máx. 37m", val: "all" as const },
+            ].map((r) => (
+              <button
+                key={r.val}
+                onClick={() => setDateRange(r.val)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
+                  dateRange === r.val ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                {r.label}
+              </button>
+            ))}
+          </div>
+          <Popover>
+            <PopoverTrigger asChild>
+              <Button variant={dateRange === "custom" ? "secondary" : "ghost"} size="sm" className="h-8 text-xs font-bold">
+                <CalendarIcon className="mr-2 h-4 w-4" />
+                {dateRange === "custom" && customRange?.from && customRange?.to
+                  ? `${format(customRange.from, "dd/MM/yy")} – ${format(customRange.to, "dd/MM/yy")}`
+                  : "Período"}
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent className="w-auto p-0" align="end">
+              <Calendar
+                mode="range"
+                selected={customRange}
+                onSelect={(range) => {
+                  setCustomRange(range);
+                  if (range?.from && range?.to) setDateRange("custom");
+                }}
+                disabled={{ before: subMonths(now, 37), after: now }}
+                defaultMonth={customRange?.from ?? now}
+                locale={ptBR}
+                initialFocus
+              />
+              <p className="border-t px-3 py-2 text-xs text-muted-foreground">Intervalo máximo: 37 meses.</p>
+            </PopoverContent>
+          </Popover>
         </div>
       </div>
 
@@ -204,7 +253,7 @@ export default function AdminSalesPageStats() {
           <h2 className="text-xl font-bold">Meta Ads</h2>
           <p className="text-sm text-muted-foreground">
             Investimento e conversões informados pela API de Insights da Meta
-            {dateRange === "all" ? " no período máximo permitido de 37 meses." : "."}
+            {dateRange === "all" ? " no período máximo permitido de 37 meses." : dateRange === "custom" ? ` entre ${format(periodStart, "dd/MM/yyyy")} e ${format(periodEnd, "dd/MM/yyyy")}.` : "."}
           </p>
         </div>
         {metaError && (
@@ -219,9 +268,13 @@ export default function AdminSalesPageStats() {
         )}
         {metaInsights?.configured && (
           <>
-            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
               {[
                 { label: "Investimento", value: money(metaInsights.summary?.spend), icon: DollarSign },
+                { label: "Faturamento atribuído", value: money(summaryRevenue), icon: TrendingUp },
+                { label: "Resultado após anúncios", value: money(summaryResult), icon: DollarSign, valueClass: summaryResult >= 0 ? "text-emerald-500" : "text-destructive" },
+                { label: "ROAS", value: summaryRoas == null ? "—" : `${summaryRoas.toFixed(2)}x`, icon: TrendingUp },
+                { label: "Ticket médio", value: money(summaryTicket), icon: CreditCard },
                 { label: "Checkouts", value: String(metaInsights.summary?.checkouts ?? 0), icon: ShoppingCart },
                 { label: "Custo por checkout", value: money(metaInsights.summary?.cost_per_checkout), icon: CreditCard },
                 { label: "Vendas", value: String(metaInsights.summary?.purchases ?? 0), icon: TrendingUp },
@@ -231,22 +284,31 @@ export default function AdminSalesPageStats() {
                   <CardContent className="pt-5">
                     <item.icon className="mb-3 h-5 w-5 text-primary" />
                     <p className="text-xs text-muted-foreground">{item.label}</p>
-                    <p className="mt-1 text-2xl font-black">{item.value}</p>
+                    <p className={`mt-1 text-2xl font-black ${item.valueClass ?? ""}`}>{item.value}</p>
                   </CardContent>
                 </Card>
               ))}
             </div>
+            <p className="text-xs text-muted-foreground">
+              Resultado após anúncios = faturamento atribuído pela Meta menos investimento. Não desconta taxas do pagamento, impostos, reembolsos ou outros custos.
+            </p>
+            {summaryPurchases > 0 && summaryRevenue === 0 && (
+              <Card className="border-amber-500/30 bg-amber-500/5 p-4 text-sm">
+                A Meta registrou vendas, mas não retornou os valores delas neste período. Isso acontece quando os eventos antigos de compra não enviavam preço e moeda.
+              </Card>
+            )}
             <Card>
               <CardHeader>
                 <CardTitle className="text-lg">Resultado por campanha</CardTitle>
                 <CardDescription>Valores consolidados no período selecionado.</CardDescription>
               </CardHeader>
               <CardContent className="overflow-x-auto">
-                <table className="w-full min-w-[720px] text-sm">
+                <table className="w-full min-w-[1180px] text-sm">
                   <thead><tr className="border-b text-left text-muted-foreground">
                     <th className="pb-3">Campanha</th><th className="pb-3">Investimento</th>
                     <th className="pb-3">Checkouts</th><th className="pb-3">Custo/checkout</th>
                     <th className="pb-3">Vendas</th><th className="pb-3">Custo/venda</th>
+                    <th className="pb-3">Faturamento</th><th className="pb-3">Resultado</th><th className="pb-3">ROAS</th>
                   </tr></thead>
                   <tbody className="divide-y">
                     {campaignData.map((row) => (
@@ -257,6 +319,13 @@ export default function AdminSalesPageStats() {
                         <td className="py-3">{money(row.checkouts ? row.spend / row.checkouts : null)}</td>
                         <td className="py-3">{row.purchases}</td>
                         <td className="py-3">{money(row.purchases ? row.spend / row.purchases : null)}</td>
+                        <td className="py-3">{money(row.revenue)}</td>
+                        <td className={`py-3 font-medium ${resultAfterAds(row.revenue, row.spend) >= 0 ? "text-emerald-500" : "text-destructive"}`}>
+                          {money(resultAfterAds(row.revenue, row.spend))}
+                        </td>
+                        <td className="py-3">
+                          {row.spend > 0 ? `${returnOnAdSpend(row.revenue, row.spend)!.toFixed(2)}x` : "—"}
+                        </td>
                       </tr>
                     ))}
                   </tbody>
@@ -320,7 +389,11 @@ export default function AdminSalesPageStats() {
           <CardHeader>
             <CardTitle className="text-lg font-bold">Fluxo de Visitas</CardTitle>
             <CardDescription>
-              {dateRange === "all" ? "Visualizações diárias de todo o período" : `Visualizações diárias nos últimos ${dateRange} dias`}
+              {dateRange === "all"
+                ? "Visualizações diárias dos últimos 37 meses"
+                : dateRange === "custom"
+                  ? `Visualizações diárias entre ${format(periodStart, "dd/MM/yyyy")} e ${format(periodEnd, "dd/MM/yyyy")}`
+                  : `Visualizações diárias nos últimos ${dateRange} dias`}
             </CardDescription>
           </CardHeader>
           <CardContent className="h-[350px]">
