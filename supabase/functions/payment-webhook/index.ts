@@ -2,6 +2,7 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { emailTemplate } from "../_shared/templates.ts";
 import { verifyMercadoPagoSignature } from "../_shared/mercado-pago-signature.ts";
+import { buildSubscriptionPaymentConfirmation } from "../_shared/payment-confirmation-email.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -774,12 +775,39 @@ serve(async (req) => {
         console.error("[meta-capi] erro:", err);
       }
 
+      const { data: profile } = await supabase
+        .from("profiles")
+        .select("name, email, whatsapp")
+        .eq("id", userId)
+        .maybeSingle();
+
+      if (profile?.email) {
+        try {
+          const confirmation = buildSubscriptionPaymentConfirmation({
+            customerName: profile.name,
+            planName: (plan as any).name || planSlug,
+            expiresAt: durationDays === null || durationDays === undefined ? null : expiresAt.toISOString(),
+            isLifetime: durationDays === null || durationDays === undefined,
+          });
+          const emailResponse = await fetch(`${Deno.env.get("SUPABASE_URL")}/functions/v1/send-email`, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")}`,
+            },
+            body: JSON.stringify({
+              to: profile.email,
+              subject: confirmation.subject,
+              html: confirmation.html,
+            }),
+          });
+          if (!emailResponse.ok) console.error("[payment confirmation email] send failed", emailResponse.status);
+        } catch (err) {
+          console.error("[payment confirmation email] error", err);
+        }
+      }
+
       try {
-        const { data: profile } = await supabase
-          .from("profiles")
-          .select("name, email, whatsapp")
-          .eq("id", userId)
-          .maybeSingle();
         const who = profile?.name || profile?.email || "Cliente";
         const amount = fmtBRL(plan.price);
         const method = fmtMethod(payment);
