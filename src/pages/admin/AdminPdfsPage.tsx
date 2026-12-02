@@ -114,7 +114,7 @@ export default function AdminPdfsPage() {
   return (
     <div>
       <div className="flex items-center justify-between gap-4 mb-6">
-        <div><h1 className="text-2xl font-bold">Repertórios ZIP</h1><p className="text-sm text-muted-foreground">Venda arquivos ZIP hospedados no Google Drive</p></div>
+        <div><h1 className="text-2xl font-bold">Repertórios Atualizados</h1><p className="text-sm text-muted-foreground">Venda arquivos ZIP hospedados no Google Drive</p></div>
         <Button onClick={openNew}><Plus className="h-4 w-4 mr-1" /> Novo repertório</Button>
       </div>
       {isLoading ? <div className="flex justify-center py-20"><Loader2 className="h-6 w-6 animate-spin" /></div>

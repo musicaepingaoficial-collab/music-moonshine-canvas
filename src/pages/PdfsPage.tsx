@@ -13,6 +13,9 @@ import { supabase } from "@/integrations/supabase/client";
 import { usePdfs, useMyPdfPurchases, type Pdf } from "@/hooks/usePdfs";
 import { useAuth } from "@/hooks/useUser";
 
+const getErrorMessage = (error: unknown, fallback: string) =>
+  error instanceof Error && error.message ? error.message : fallback;
+
 export default function PdfsPage() {
   const { user } = useAuth();
   const { data: pdfs, isLoading } = usePdfs();
@@ -35,8 +38,8 @@ export default function PdfsPage() {
       const { data, error } = await supabase.functions.invoke("pdf-download", { body: { pdf_id: p.id } });
       if (error) throw error;
       window.location.assign(data.url);
-    } catch (e: any) {
-      toast.error(e.message || "Falha ao baixar");
+    } catch (error: unknown) {
+      toast.error(getErrorMessage(error, "Falha ao baixar"));
     } finally {
       setDownloading(null);
     }
@@ -86,8 +89,8 @@ export default function PdfsPage() {
           setPix(null);
         }
       }, 4000);
-    } catch (e: any) {
-      toast.error(e.message || "Erro no pagamento");
+    } catch (error: unknown) {
+      toast.error(getErrorMessage(error, "Erro no pagamento"));
     } finally {
       setPaying(false);
     }
@@ -103,7 +106,7 @@ export default function PdfsPage() {
   return (
     <div>
       <div className="mb-6">
-        <h1 className="text-2xl font-bold">Repertórios ZIP</h1>
+        <h1 className="text-2xl font-bold">Repertórios Atualizados</h1>
         <p className="text-sm text-muted-foreground">Compre uma vez e baixe o repertório completo</p>
       </div>
 

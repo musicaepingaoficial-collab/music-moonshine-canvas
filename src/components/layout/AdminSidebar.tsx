@@ -22,7 +22,7 @@ const adminItems = [
   { title: "Drives", url: "/admin/drives", icon: HardDrive },
   { title: "Planos", url: "/admin/planos", icon: BadgeDollarSign },
   { title: "Repertórios", url: "/admin/repertorios", icon: FolderOpen },
-  { title: "Repertórios ZIP", url: "/admin/pdfs", icon: Archive },
+  { title: "Repertórios Atualizados", url: "/admin/pdfs", icon: Archive },
   { title: "Banners", url: "/admin/anuncios", icon: ImagePlay },
   { title: "Fornecedores", url: "/admin/fornecedores", icon: Truck },
   { title: "Financeiro", url: "/admin/financeiro", icon: DollarSign },

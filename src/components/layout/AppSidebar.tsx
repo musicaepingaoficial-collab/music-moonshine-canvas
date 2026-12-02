@@ -22,7 +22,7 @@ const menuItems = [
   { title: "Biblioteca", url: "/biblioteca", icon: Library },
   { title: "Músicas", url: "/musicas", icon: Music },
   { title: "Meus Repertórios", url: "/repertorios", icon: FolderOpen },
-  { title: "Repertórios ZIP", url: "/pdfs", icon: Archive },
+  { title: "Repertórios Atualizados", url: "/pdfs", icon: Archive },
   { title: "Favoritos", url: "/favoritos", icon: Heart },
   { title: "Assinatura", url: "/ofertas", icon: Tag },
   { title: "Discografias", url: "/discografias", icon: Disc },
@@ -70,8 +70,14 @@ export function AppSidebar() {
                         <NavLink
                           to={item.url}
                           end
-                          className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sidebar-foreground transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
-                          activeClassName="bg-sidebar-accent text-primary font-medium"
+                          className={`flex items-center gap-3 rounded-lg px-3 py-2.5 transition-colors ${
+                            item.url === "/pdfs"
+                              ? "bg-emerald-500/15 text-emerald-700 ring-1 ring-inset ring-emerald-500/30 hover:bg-emerald-500/25 dark:text-emerald-400"
+                              : "text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+                          }`}
+                          activeClassName={item.url === "/pdfs"
+                            ? "bg-emerald-500/25 text-emerald-700 font-semibold ring-1 ring-inset ring-emerald-500/50 dark:text-emerald-300"
+                            : "bg-sidebar-accent text-primary font-medium"}
                         >
                           <item.icon className="h-5 w-5 shrink-0" />
                           {!collapsed && <span>{item.title}</span>}

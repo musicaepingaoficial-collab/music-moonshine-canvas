@@ -13,7 +13,7 @@ export function PdfsHighlight() {
   return (
     <section>
       <div className="flex items-center justify-between mb-4">
-        <h2 className="text-lg font-semibold text-foreground">Repertórios ZIP</h2>
+        <h2 className="text-lg font-semibold text-foreground">Repertórios Atualizados</h2>
         <Button variant="ghost" size="sm" asChild>
           <Link to="/pdfs">Ver todos <ChevronRight className="h-4 w-4 ml-1" /></Link>
         </Button>
