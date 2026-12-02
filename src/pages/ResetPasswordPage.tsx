@@ -33,8 +33,8 @@ export default function ResetPasswordPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (password.length < 6) {
-      toast.error("A senha deve ter pelo menos 6 caracteres.");
+    if (password.length < 8 || !/[A-Za-z]/.test(password) || !/\d/.test(password)) {
+      toast.error("A senha deve ter ao menos 8 caracteres, incluindo letra e número.");
       return;
     }
     if (password !== confirm) {
@@ -90,9 +90,9 @@ export default function ResetPasswordPage() {
                   type={show ? "text" : "password"}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Mínimo 6 caracteres"
+                  placeholder="Mínimo 8 caracteres, com letra e número"
                   className="bg-secondary border-border/50 pr-10"
-                  minLength={6}
+                  minLength={8}
                   required
                 />
                 <button

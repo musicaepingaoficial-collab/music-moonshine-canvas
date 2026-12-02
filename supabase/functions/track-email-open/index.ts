@@ -28,16 +28,19 @@ serve(async (req) => {
       const ua = req.headers.get("user-agent") ?? null;
       const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? null;
 
-      // não bloquear a resposta do pixel
-      supabase.from("recovery_email_events").insert({
-        log_id: lid, event_type: "open", user_agent: ua, ip,
-      }).then(() => {});
-
-      supabase.from("recovery_campaign_log")
+      // Registra apenas a primeira abertura para impedir duplicação e abuso do pixel.
+      const { data: opened } = await supabase.from("recovery_campaign_log")
         .update({ opened_at: new Date().toISOString() })
         .eq("id", lid)
         .is("opened_at", null)
-        .then(() => {});
+        .select("id")
+        .maybeSingle();
+
+      if (opened) {
+        await supabase.from("recovery_email_events").insert({
+          log_id: lid, event_type: "open", user_agent: ua, ip,
+        });
+      }
     }
   } catch (e) {
     console.error("track-email-open", e);

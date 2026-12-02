@@ -91,6 +91,7 @@ serve(async (req) => {
       .eq("user_id", user.id)
       .eq("status", "active")
       .neq("plan", "trial")
+      .or(`expires_at.is.null,expires_at.gt.${new Date().toISOString()}`)
       .limit(1)
       .maybeSingle();
 
@@ -115,6 +116,17 @@ serve(async (req) => {
       if (!fileId) {
         return new Response(JSON.stringify({ error: "fileId obrigatório" }), {
           status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+
+      const { data: catalogTrack } = await supabase
+        .from("musicas")
+        .select("id")
+        .eq("file_url", fileId)
+        .maybeSingle();
+      if (!catalogTrack) {
+        return new Response(JSON.stringify({ error: "Arquivo não encontrado no catálogo" }), {
+          status: 404, headers: { ...corsHeaders, "Content-Type": "application/json" },
         });
       }
 

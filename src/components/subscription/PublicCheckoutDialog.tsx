@@ -532,7 +532,7 @@ export function PublicCheckoutDialog({ open, onOpenChange, plan }: Props) {
               <div className="relative">
                 <Input id="set-pwd" type={showPwd ? "text" : "password"}
                   value={password} onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Mínimo 6 caracteres" minLength={6} required />
+                  placeholder="Mínimo 8 caracteres, com letra e número" minLength={8} required />
                 <button type="button" onClick={() => setShowPwd(!showPwd)}
                   className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground" tabIndex={-1}>
                   {showPwd ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}

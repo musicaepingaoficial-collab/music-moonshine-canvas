@@ -1,5 +1,6 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { corsHeadersFor } from "../_shared/cors.ts";
+import { getClientIp, rateLimit } from "../_shared/rate-limit.ts";
 
 async function sha256(value: string): Promise<string> {
   const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
@@ -19,12 +20,17 @@ Deno.serve(async (req) => {
     const password = String(body?.password ?? "");
 
     if (!token || token.length < 32) return json({ error: "Link inválido" }, 400);
-    if (password.length < 6) return json({ error: "A senha deve ter pelo menos 6 caracteres." }, 400);
+    if (password.length < 8 || !/[A-Za-z]/.test(password) || !/\d/.test(password)) {
+      return json({ error: "A senha deve ter ao menos 8 caracteres, incluindo letra e número." }, 400);
+    }
 
     const admin = createClient(
       Deno.env.get("SUPABASE_URL")!,
       Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
     );
+
+    const limit = await rateLimit(admin, `confirm-password-reset:${getClientIp(req)}`, 3600, 10);
+    if (!limit.allowed) return json({ error: "Muitas tentativas. Tente novamente mais tarde." }, 429);
 
     const tokenHash = await sha256(token);
     const { data: row } = await admin
