@@ -138,7 +138,7 @@ export default function FinalizarCadastroPage() {
               <div className="relative">
                 <Input id="fc-pwd" type={showPwd ? "text" : "password"}
                   value={password} onChange={(e) => setPassword(e.target.value)}
-                  minLength={6} required />
+                  minLength={8} required />
                 <button type="button" onClick={() => setShowPwd(!showPwd)}
                   className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground" tabIndex={-1}>
                   {showPwd ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
@@ -149,7 +149,7 @@ export default function FinalizarCadastroPage() {
               <Label htmlFor="fc-pwd2">Confirmar senha</Label>
               <Input id="fc-pwd2" type={showPwd ? "text" : "password"}
                 value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)}
-                minLength={6} required />
+                minLength={8} required />
             </div>
             <label className="flex items-start gap-2 text-xs text-muted-foreground">
               <Checkbox checked={acceptedTerms} onCheckedChange={(v) => setAcceptedTerms(v === true)} className="mt-0.5" />

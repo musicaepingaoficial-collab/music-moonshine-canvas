@@ -32,8 +32,8 @@ export function ChangePasswordCard() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    if (newPassword.length < 6) {
-      toast.error("A nova senha deve ter pelo menos 6 caracteres.");
+    if (newPassword.length < 8 || !/[A-Za-z]/.test(newPassword) || !/\d/.test(newPassword)) {
+      toast.error("A nova senha deve ter ao menos 8 caracteres, incluindo letra e número.");
       return;
     }
     if (newPassword !== confirmPassword) {
@@ -114,9 +114,9 @@ export function ChangePasswordCard() {
             type={show ? "text" : "password"}
             value={newPassword}
             onChange={(e) => setNewPassword(e.target.value)}
-            placeholder="Mínimo 6 caracteres"
+            placeholder="Mínimo 8 caracteres, com letra e número"
             className="bg-secondary border-border/50"
-            minLength={6}
+            minLength={8}
             required
           />
         </div>
@@ -129,7 +129,7 @@ export function ChangePasswordCard() {
             value={confirmPassword}
             onChange={(e) => setConfirmPassword(e.target.value)}
             className="bg-secondary border-border/50"
-            minLength={6}
+            minLength={8}
             required
           />
         </div>

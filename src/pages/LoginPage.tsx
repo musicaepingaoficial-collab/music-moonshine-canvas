@@ -50,6 +50,15 @@ const LoginPage = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+
+    if (isSignUp && (password.length < 8 || !/[A-Za-z]/.test(password) || !/\d/.test(password))) {
+      toast({
+        title: "Senha inválida",
+        description: "Use ao menos 8 caracteres, incluindo letra e número.",
+        variant: "destructive",
+      });
+      return;
+    }
     
     if (isSignUp && password !== confirmPassword) {
       toast({
@@ -209,7 +218,7 @@ const LoginPage = () => {
                 onChange={(e) => setPassword(e.target.value)}
                 className="border-border/50 bg-secondary pr-10 placeholder:text-muted-foreground/50"
                 required
-                minLength={6}
+                minLength={isSignUp ? 8 : 1}
               />
               <button
                 type="button"
@@ -241,7 +250,7 @@ const LoginPage = () => {
                 onChange={(e) => setConfirmPassword(e.target.value)}
                 className="border-border/50 bg-secondary placeholder:text-muted-foreground/50"
                 required
-                minLength={6}
+                minLength={8}
               />
             </div>
           )}

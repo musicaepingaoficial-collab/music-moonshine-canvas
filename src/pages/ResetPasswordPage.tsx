@@ -114,7 +114,7 @@ export default function ResetPasswordPage() {
                 value={confirm}
                 onChange={(e) => setConfirm(e.target.value)}
                 className="bg-secondary border-border/50"
-                minLength={6}
+                minLength={8}
                 required
               />
             </div>

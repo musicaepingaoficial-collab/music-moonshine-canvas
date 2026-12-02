@@ -543,7 +543,7 @@ export function PublicCheckoutDialog({ open, onOpenChange, plan }: Props) {
               <Label htmlFor="set-pwd2">Confirmar senha</Label>
               <Input id="set-pwd2" type={showPwd ? "text" : "password"}
                 value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)}
-                minLength={6} required />
+                minLength={8} required />
             </div>
             <Button type="submit" disabled={submitting} className="w-full gap-2">
               {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <>Criar conta e entrar</>}
