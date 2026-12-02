@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { PixCountdown } from "@/components/subscription/PixCountdown";
 import { useQueryClient } from "@tanstack/react-query";
-import { FileText, Download, Loader2, Lock, Sparkles, ShoppingCart, Copy, Check } from "lucide-react";
+import { Archive, Download, Loader2, ShoppingCart, Copy, Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -9,16 +9,14 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
-import { Link } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
-import { usePdfs, useMyPdfPurchases, useActiveSubscription, type Pdf } from "@/hooks/usePdfs";
+import { usePdfs, useMyPdfPurchases, type Pdf } from "@/hooks/usePdfs";
 import { useAuth } from "@/hooks/useUser";
 
 export default function PdfsPage() {
   const { user } = useAuth();
   const { data: pdfs, isLoading } = usePdfs();
   const { data: purchased } = useMyPdfPurchases();
-  const { data: hasSub } = useActiveSubscription();
   const qc = useQueryClient();
 
   const [downloading, setDownloading] = useState<string | null>(null);
@@ -29,16 +27,14 @@ export default function PdfsPage() {
   const [pix, setPix] = useState<{ qr: string; code: string; payment_id: string } | null>(null);
   const [copied, setCopied] = useState(false);
 
-  const hasAccess = (p: Pdf) =>
-    (p.access_type === "subscriber_bonus" && hasSub) ||
-    (p.access_type === "paid" && purchased?.has(p.id));
+  const hasAccess = (p: Pdf) => purchased?.has(p.id);
 
   const handleDownload = async (p: Pdf) => {
     setDownloading(p.id);
     try {
       const { data, error } = await supabase.functions.invoke("pdf-download", { body: { pdf_id: p.id } });
       if (error) throw error;
-      window.open(data.url, "_blank");
+      window.location.assign(data.url);
     } catch (e: any) {
       toast.error(e.message || "Falha ao baixar");
     } finally {
@@ -107,14 +103,14 @@ export default function PdfsPage() {
   return (
     <div>
       <div className="mb-6">
-        <h1 className="text-2xl font-bold">PDFs</h1>
-        <p className="text-sm text-muted-foreground">Materiais exclusivos para download</p>
+        <h1 className="text-2xl font-bold">Repertórios ZIP</h1>
+        <p className="text-sm text-muted-foreground">Compre uma vez e baixe o repertório completo</p>
       </div>
 
       {isLoading ? (
         <div className="flex items-center justify-center py-20"><Loader2 className="h-6 w-6 animate-spin" /></div>
       ) : !pdfs?.length ? (
-        <Card className="p-10 text-center text-muted-foreground">Nenhum PDF disponível.</Card>
+        <Card className="p-10 text-center text-muted-foreground">Nenhum repertório ZIP disponível.</Card>
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           {pdfs.map((p) => {
@@ -126,19 +122,17 @@ export default function PdfsPage() {
                     <img src={p.cover_url} alt={p.title} className="w-full h-full object-cover" />
                   ) : (
                     <div className="flex items-center justify-center h-full">
-                      <FileText className="h-12 w-12 text-muted-foreground/40" />
+                      <Archive className="h-12 w-12 text-muted-foreground/40" />
                     </div>
                   )}
-                  {p.access_type === "subscriber_bonus" && (
-                    <Badge className="absolute top-2 left-2 bg-primary"><Sparkles className="h-3 w-3 mr-1" />Bônus</Badge>
-                  )}
-                  {access && p.access_type === "paid" && (
+                  {access && (
                     <Badge className="absolute top-2 left-2 bg-green-600"><Check className="h-3 w-3 mr-1" />Comprado</Badge>
                   )}
                 </div>
                 <div className="p-4 flex-1 flex flex-col gap-2">
                   <h3 className="font-semibold line-clamp-1">{p.title}</h3>
                   {p.author && <p className="text-xs text-muted-foreground">{p.author}</p>}
+                  <p className="text-xs text-muted-foreground">ZIP completo · {(p.file_size / 1024 ** 3).toFixed(1)} GB</p>
                   <p className="text-xs text-muted-foreground line-clamp-2 flex-1">{p.description}</p>
                   <div className="pt-2">
                     {access ? (
@@ -146,13 +140,9 @@ export default function PdfsPage() {
                         {downloading === p.id ? <Loader2 className="h-4 w-4 animate-spin mr-1" /> : <Download className="h-4 w-4 mr-1" />}
                         Baixar
                       </Button>
-                    ) : p.access_type === "paid" ? (
+                    ) : (
                       <Button size="sm" className="w-full" onClick={() => startPurchase(p)}>
                         <ShoppingCart className="h-4 w-4 mr-1" /> Comprar R$ {Number(p.price).toFixed(2)}
-                      </Button>
-                    ) : (
-                      <Button size="sm" variant="outline" className="w-full" asChild>
-                        <Link to="/ofertas"><Lock className="h-4 w-4 mr-1" /> Exclusivo assinantes</Link>
                       </Button>
                     )}
                   </div>
@@ -166,7 +156,7 @@ export default function PdfsPage() {
       <Dialog open={!!buyPdf} onOpenChange={(v) => { if (!v) { setBuyPdf(null); setPix(null); } }}>
         <DialogContent className="max-w-md">
           <DialogHeader>
-            <DialogTitle>Comprar: {buyPdf?.title}</DialogTitle>
+            <DialogTitle>Comprar repertório: {buyPdf?.title}</DialogTitle>
           </DialogHeader>
           {!pix ? (
             <div className="space-y-4">

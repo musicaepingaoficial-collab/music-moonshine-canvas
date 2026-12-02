@@ -58,7 +58,7 @@ serve(async (req) => {
       .single();
 
     if (pdfError || !pdf || !pdf.active || pdf.access_type !== "paid") {
-      return new Response(JSON.stringify({ error: "PDF indisponível" }), {
+      return new Response(JSON.stringify({ error: "Repertório ZIP indisponível" }), {
         status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
@@ -72,7 +72,7 @@ serve(async (req) => {
       .eq("status", "approved")
       .maybeSingle();
     if (existing) {
-      return new Response(JSON.stringify({ error: "Você já comprou este PDF" }), {
+      return new Response(JSON.stringify({ error: "Você já comprou este repertório" }), {
         status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
@@ -112,7 +112,7 @@ serve(async (req) => {
       },
       body: JSON.stringify({
         transaction_amount: Number(pdf.price),
-        description: `PDF: ${pdf.title}`,
+        description: `Repertório ZIP: ${pdf.title}`,
         payment_method_id: "pix",
         payment_type_id: "bank_transfer",
         payer: {
@@ -155,11 +155,11 @@ serve(async (req) => {
         body: JSON.stringify({
           type: "pix_generated",
           title: `🟢 PIX gerado · R$ ${amount}`,
-          body: `${who} — PDF "${pdf.title}" — PIX`,
+          body: `${who} — Repertório ZIP "${pdf.title}" — PIX`,
           url: "/admin/notificacoes",
           data: {
             kind: "pix_generated",
-            product_type: "pdf",
+            product_type: "repertoire_zip",
             pdf_id: pdf.id,
             pdf_title: pdf.title,
             payment_method: "PIX",

@@ -1,14 +1,13 @@
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Plus, Pencil, Trash2, Upload, Loader2, FileText } from "lucide-react";
+import { Archive, ExternalLink, Loader2, Pencil, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
-import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
@@ -19,286 +18,140 @@ interface FormState {
   title: string;
   description: string;
   author: string;
-  access_type: "paid" | "subscriber_bonus";
   price: string;
   active: boolean;
   cover_url: string | null;
-  file_path: string | null;
-  file_size: number;
+  drive_file_id: string;
+  file_size_gb: string;
 }
 
 const empty: FormState = {
-  title: "",
-  description: "",
-  author: "",
-  access_type: "subscriber_bonus",
-  price: "0",
-  active: true,
-  cover_url: null,
-  file_path: null,
-  file_size: 0,
+  title: "", description: "", author: "", price: "", active: true,
+  cover_url: null, drive_file_id: "", file_size_gb: "",
 };
 
+function extractDriveFileId(value: string) {
+  const trimmed = value.trim();
+  const fromPath = trimmed.match(/\/file\/d\/([a-zA-Z0-9_-]+)/)?.[1];
+  if (fromPath) return fromPath;
+  try {
+    const url = new URL(trimmed);
+    return url.searchParams.get("id") || trimmed;
+  } catch {
+    return trimmed;
+  }
+}
+
+const bytesToGb = (bytes: number) => bytes ? (bytes / 1024 ** 3).toFixed(2) : "";
+const errorMessage = (error: unknown) => error instanceof Error ? error.message : "Não foi possível salvar o repertório";
+
 export default function AdminPdfsPage() {
-  const { data: pdfs, isLoading } = usePdfs({ adminMode: true });
+  const { data: products, isLoading } = usePdfs({ adminMode: true });
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState<FormState>(empty);
   const [coverFile, setCoverFile] = useState<File | null>(null);
-  const [pdfFile, setPdfFile] = useState<File | null>(null);
   const [saving, setSaving] = useState(false);
 
-  const openNew = () => {
-    setForm(empty);
-    setCoverFile(null);
-    setPdfFile(null);
-    setOpen(true);
-  };
-
-  const openEdit = (p: Pdf) => {
+  const openNew = () => { setForm(empty); setCoverFile(null); setOpen(true); };
+  const openEdit = (product: Pdf) => {
     setForm({
-      id: p.id,
-      title: p.title,
-      description: p.description ?? "",
-      author: p.author ?? "",
-      access_type: p.access_type,
-      price: String(p.price),
-      active: p.active,
-      cover_url: p.cover_url,
-      file_path: p.file_path,
-      file_size: p.file_size,
+      id: product.id, title: product.title, description: product.description ?? "",
+      author: product.author ?? "", price: String(product.price), active: product.active,
+      cover_url: product.cover_url, drive_file_id: product.drive_file_id,
+      file_size_gb: bytesToGb(product.file_size),
     });
     setCoverFile(null);
-    setPdfFile(null);
     setOpen(true);
   };
 
   const handleSave = async () => {
-    if (!form.title.trim()) {
-      toast.error("Título obrigatório");
-      return;
-    }
-    if (!form.id && !pdfFile) {
-      toast.error("Selecione o arquivo PDF");
-      return;
-    }
-    if (form.access_type === "paid" && Number(form.price) <= 0) {
-      toast.error("Preço precisa ser maior que zero para PDF pago");
-      return;
-    }
+    const driveFileId = extractDriveFileId(form.drive_file_id);
+    const price = Number(form.price.replace(",", "."));
+    const sizeGb = Number(form.file_size_gb.replace(",", "."));
+    if (!form.title.trim()) return toast.error("Informe o nome do repertório");
+    if (!driveFileId || driveFileId.includes("/")) return toast.error("Informe um link ou ID válido do Google Drive");
+    if (!Number.isFinite(price) || price <= 0) return toast.error("O preço precisa ser maior que zero");
+    if (!Number.isFinite(sizeGb) || sizeGb <= 0) return toast.error("Informe o tamanho aproximado do ZIP");
 
     setSaving(true);
     try {
-      let cover_url = form.cover_url;
-      let file_path = form.file_path;
-      let file_size = form.file_size;
-
+      let coverUrl = form.cover_url;
       if (coverFile) {
-        const ext = coverFile.name.split(".").pop();
-        const path = `${crypto.randomUUID()}.${ext}`;
+        const extension = coverFile.name.split(".").pop();
+        const path = `${crypto.randomUUID()}.${extension}`;
         const { error } = await supabase.storage.from("pdf-covers").upload(path, coverFile, { upsert: false });
         if (error) throw error;
-        const { data } = supabase.storage.from("pdf-covers").getPublicUrl(path);
-        cover_url = data.publicUrl;
-      }
-
-      if (pdfFile) {
-        const path = `${crypto.randomUUID()}.pdf`;
-        const { error } = await supabase.storage.from("pdfs").upload(path, pdfFile, {
-          contentType: "application/pdf", upsert: false,
-        });
-        if (error) throw error;
-        // remove arquivo antigo se substituído
-        if (form.file_path) {
-          await supabase.storage.from("pdfs").remove([form.file_path]);
-        }
-        file_path = path;
-        file_size = pdfFile.size;
+        coverUrl = supabase.storage.from("pdf-covers").getPublicUrl(path).data.publicUrl;
       }
 
       const payload = {
-        title: form.title.trim(),
-        description: form.description.trim() || null,
-        author: form.author.trim() || null,
-        access_type: form.access_type,
-        price: form.access_type === "paid" ? Number(form.price) : 0,
-        active: form.active,
-        cover_url,
-        file_path: file_path!,
-        file_size,
+        title: form.title.trim(), description: form.description.trim() || null,
+        author: form.author.trim() || null, price, active: form.active, cover_url: coverUrl,
+        drive_file_id: driveFileId, file_size: Math.round(sizeGb * 1024 ** 3),
+        file_path: null, access_type: "paid" as const,
       };
-
-      if (form.id) {
-        const { error } = await supabase.from("pdfs").update(payload).eq("id", form.id);
-        if (error) throw error;
-      } else {
-        const { error } = await supabase.from("pdfs").insert(payload);
-        if (error) throw error;
-      }
-
-      toast.success("PDF salvo");
+      const result = form.id
+        ? await supabase.from("pdfs").update(payload).eq("id", form.id)
+        : await supabase.from("pdfs").insert(payload);
+      if (result.error) throw result.error;
+      toast.success("Repertório ZIP salvo");
       setOpen(false);
       qc.invalidateQueries({ queryKey: ["pdfs"] });
-    } catch (e: any) {
-      console.error(e);
-      toast.error(e.message || "Erro ao salvar");
-    } finally {
-      setSaving(false);
-    }
+    } catch (error: unknown) {
+      toast.error(errorMessage(error));
+    } finally { setSaving(false); }
   };
 
-  const handleDelete = async (p: Pdf) => {
-    if (!confirm(`Excluir "${p.title}"?`)) return;
-    try {
-      if (p.file_path) await supabase.storage.from("pdfs").remove([p.file_path]);
-      const { error } = await supabase.from("pdfs").delete().eq("id", p.id);
-      if (error) throw error;
-      toast.success("PDF excluído");
-      qc.invalidateQueries({ queryKey: ["pdfs"] });
-    } catch (e: any) {
-      toast.error(e.message || "Erro");
-    }
+  const handleDelete = async (product: Pdf) => {
+    if (!confirm(`Excluir o repertório "${product.title}"? O arquivo continuará no Google Drive.`)) return;
+    const { error } = await supabase.from("pdfs").delete().eq("id", product.id);
+    if (error) return toast.error(error.message || "Não foi possível excluir");
+    toast.success("Repertório excluído do catálogo");
+    qc.invalidateQueries({ queryKey: ["pdfs"] });
   };
 
   return (
     <div>
-      <div className="flex items-center justify-between mb-6">
-        <div>
-          <h1 className="text-2xl font-bold">PDFs</h1>
-          <p className="text-sm text-muted-foreground">Gerencie PDFs vendidos avulso ou bônus para assinantes</p>
-        </div>
-        <Button onClick={openNew}><Plus className="h-4 w-4 mr-1" /> Novo PDF</Button>
+      <div className="flex items-center justify-between gap-4 mb-6">
+        <div><h1 className="text-2xl font-bold">Repertórios ZIP</h1><p className="text-sm text-muted-foreground">Venda arquivos ZIP hospedados no Google Drive</p></div>
+        <Button onClick={openNew}><Plus className="h-4 w-4 mr-1" /> Novo repertório</Button>
       </div>
-
-      {isLoading ? (
-        <div className="flex items-center justify-center py-20"><Loader2 className="h-6 w-6 animate-spin" /></div>
-      ) : !pdfs?.length ? (
-        <Card className="p-10 text-center text-muted-foreground">Nenhum PDF cadastrado.</Card>
-      ) : (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {pdfs.map((p) => (
-            <Card key={p.id} className="overflow-hidden">
-              <div className="aspect-[3/4] bg-muted relative">
-                {p.cover_url ? (
-                  <img src={p.cover_url} alt={p.title} className="w-full h-full object-cover" />
-                ) : (
-                  <div className="flex items-center justify-center h-full">
-                    <FileText className="h-12 w-12 text-muted-foreground/40" />
-                  </div>
-                )}
-                <Badge className="absolute top-2 left-2" variant={p.active ? "default" : "secondary"}>
-                  {p.active ? "Ativo" : "Inativo"}
-                </Badge>
-              </div>
-              <div className="p-4 space-y-2">
-                <h3 className="font-semibold line-clamp-1">{p.title}</h3>
-                <p className="text-xs text-muted-foreground line-clamp-2 min-h-[2rem]">{p.description}</p>
-                <div className="flex items-center justify-between">
-                  <Badge variant="outline">
-                    {p.access_type === "paid" ? `R$ ${Number(p.price).toFixed(2)}` : "Bônus assinantes"}
-                  </Badge>
-                  <div className="flex gap-1">
-                    <Button size="icon" variant="ghost" onClick={() => openEdit(p)}><Pencil className="h-4 w-4" /></Button>
-                    <Button size="icon" variant="ghost" onClick={() => handleDelete(p)}><Trash2 className="h-4 w-4 text-destructive" /></Button>
-                  </div>
-                </div>
-              </div>
-            </Card>
-          ))}
-        </div>
-      )}
-
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="max-w-lg w-[95vw] sm:w-full max-h-[90vh] overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle>{form.id ? "Editar PDF" : "Novo PDF"}</DialogTitle>
-          </DialogHeader>
-          <div className="space-y-4">
-            <div>
-              <Label>Título *</Label>
-              <Input value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} />
+      {isLoading ? <div className="flex justify-center py-20"><Loader2 className="h-6 w-6 animate-spin" /></div>
+        : !products?.length ? <Card className="p-10 text-center text-muted-foreground">Nenhum repertório ZIP cadastrado.</Card>
+        : <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{products.map((product) => (
+          <Card key={product.id} className="overflow-hidden">
+            <div className="aspect-[3/4] bg-muted relative">
+              {product.cover_url ? <img src={product.cover_url} alt={product.title} className="w-full h-full object-cover" /> : <div className="flex items-center justify-center h-full"><Archive className="h-12 w-12 text-muted-foreground/40" /></div>}
+              <Badge className="absolute top-2 left-2" variant={product.active ? "default" : "secondary"}>{product.active ? "Ativo" : "Inativo"}</Badge>
             </div>
-            <div>
-              <Label>Autor</Label>
-              <Input value={form.author} onChange={(e) => setForm({ ...form, author: e.target.value })} />
+            <div className="p-4 space-y-2">
+              <h3 className="font-semibold line-clamp-1">{product.title}</h3><p className="text-xs text-muted-foreground">ZIP · {bytesToGb(product.file_size)} GB</p>
+              <div className="flex items-center justify-between"><Badge variant="outline">R$ {Number(product.price).toFixed(2).replace(".", ",")}</Badge><div className="flex gap-1">
+                <Button size="icon" variant="ghost" title="Abrir no Drive" asChild><a href={`https://drive.google.com/file/d/${product.drive_file_id}/view`} target="_blank" rel="noreferrer"><ExternalLink className="h-4 w-4" /></a></Button>
+                <Button size="icon" variant="ghost" onClick={() => openEdit(product)}><Pencil className="h-4 w-4" /></Button>
+                <Button size="icon" variant="ghost" onClick={() => handleDelete(product)}><Trash2 className="h-4 w-4 text-destructive" /></Button>
+              </div></div>
             </div>
-            <div>
-              <Label>Descrição</Label>
-              <Textarea rows={3} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
-            </div>
+          </Card>
+        ))}</div>}
 
-            <div>
-              <Label>Capa</Label>
-              <div className="flex items-center gap-3">
-                {(coverFile || form.cover_url) && (
-                  <img
-                    src={coverFile ? URL.createObjectURL(coverFile) : form.cover_url!}
-                    className="h-20 w-16 object-cover rounded border"
-                    alt=""
-                  />
-                )}
-                <Input type="file" accept="image/*" onChange={(e) => setCoverFile(e.target.files?.[0] ?? null)} />
-              </div>
-            </div>
-
-            <div>
-              <Label>Arquivo PDF {form.id ? "(deixe vazio para manter)" : "*"}</Label>
-              <Input type="file" accept="application/pdf" onChange={(e) => setPdfFile(e.target.files?.[0] ?? null)} />
-              {form.file_path && !pdfFile && <p className="text-xs text-muted-foreground mt-1">Arquivo atual: {(form.file_size / 1024 / 1024).toFixed(2)} MB</p>}
-            </div>
-
-            <div>
-              <Label>Tipo de acesso</Label>
-              <RadioGroup
-                value={form.access_type}
-                onValueChange={(v) => setForm({ ...form, access_type: v as any })}
-                className="mt-2"
-              >
-                <div className="flex items-start gap-2 rounded-lg border p-3">
-                  <RadioGroupItem value="subscriber_bonus" id="bonus" className="mt-0.5" />
-                  <Label htmlFor="bonus" className="flex-1 cursor-pointer font-normal">
-                    <div className="font-medium">Bônus para assinantes</div>
-                    <div className="text-xs text-muted-foreground">Liberado para quem tem assinatura ativa</div>
-                  </Label>
-                </div>
-                <div className="flex items-start gap-2 rounded-lg border p-3">
-                  <RadioGroupItem value="paid" id="paid" className="mt-0.5" />
-                  <Label htmlFor="paid" className="flex-1 cursor-pointer font-normal">
-                    <div className="font-medium">Pago avulso</div>
-                    <div className="text-xs text-muted-foreground">Compra individual via PIX</div>
-                  </Label>
-                </div>
-              </RadioGroup>
-            </div>
-
-            {form.access_type === "paid" && (
-              <div>
-                <Label>Preço (R$)</Label>
-                <Input
-                  type="number" step="0.01" min="0"
-                  value={form.price}
-                  onChange={(e) => setForm({ ...form, price: e.target.value })}
-                />
-              </div>
-            )}
-
-            <div className="flex items-center justify-between rounded-lg border p-3">
-              <div>
-                <Label className="font-medium">Ativo</Label>
-                <p className="text-xs text-muted-foreground">Aparece para usuários no painel</p>
-              </div>
-              <Switch checked={form.active} onCheckedChange={(v) => setForm({ ...form, active: v })} />
-            </div>
+      <Dialog open={open} onOpenChange={setOpen}><DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
+        <DialogHeader><DialogTitle>{form.id ? "Editar repertório ZIP" : "Novo repertório ZIP"}</DialogTitle></DialogHeader>
+        <div className="space-y-4">
+          <div><Label>Nome do repertório *</Label><Input value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} /></div>
+          <div><Label>Artista ou categoria</Label><Input value={form.author} onChange={(e) => setForm({ ...form, author: e.target.value })} /></div>
+          <div><Label>Descrição</Label><Textarea rows={3} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} /></div>
+          <div><Label>Capa</Label><Input type="file" accept="image/*" onChange={(e) => setCoverFile(e.target.files?.[0] ?? null)} /></div>
+          <div><Label>Link ou ID do arquivo no Google Drive *</Label><Input value={form.drive_file_id} onChange={(e) => setForm({ ...form, drive_file_id: e.target.value })} placeholder="https://drive.google.com/file/d/.../view" /><p className="text-xs text-muted-foreground mt-1">O ZIP deve estar compartilhado como “qualquer pessoa com o link”.</p></div>
+          <div className="grid grid-cols-2 gap-3">
+            <div><Label>Tamanho aproximado (GB) *</Label><Input inputMode="decimal" value={form.file_size_gb} onChange={(e) => setForm({ ...form, file_size_gb: e.target.value })} placeholder="10,5" /></div>
+            <div><Label>Preço (R$) *</Label><Input inputMode="decimal" value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} placeholder="47,00" /></div>
           </div>
-          <DialogFooter>
-            <Button variant="ghost" onClick={() => setOpen(false)}>Cancelar</Button>
-            <Button onClick={handleSave} disabled={saving}>
-              {saving ? <Loader2 className="h-4 w-4 animate-spin mr-1" /> : <Upload className="h-4 w-4 mr-1" />}
-              Salvar
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+          <div className="flex items-center justify-between rounded-lg border p-3"><div><Label>Ativo</Label><p className="text-xs text-muted-foreground">Exibir para os clientes</p></div><Switch checked={form.active} onCheckedChange={(active) => setForm({ ...form, active })} /></div>
+        </div>
+        <DialogFooter><Button variant="ghost" onClick={() => setOpen(false)}>Cancelar</Button><Button onClick={handleSave} disabled={saving}>{saving && <Loader2 className="h-4 w-4 animate-spin mr-1" />}Salvar</Button></DialogFooter>
+      </DialogContent></Dialog>
     </div>
   );
 }

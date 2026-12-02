@@ -929,7 +929,8 @@ export type Database = {
           cover_url: string | null
           created_at: string
           description: string | null
-          file_path: string
+          drive_file_id: string
+          file_path: string | null
           file_size: number
           id: string
           price: number
@@ -943,7 +944,8 @@ export type Database = {
           cover_url?: string | null
           created_at?: string
           description?: string | null
-          file_path: string
+          drive_file_id: string
+          file_path?: string | null
           file_size?: number
           id?: string
           price?: number
@@ -957,7 +959,8 @@ export type Database = {
           cover_url?: string | null
           created_at?: string
           description?: string | null
-          file_path?: string
+          drive_file_id?: string
+          file_path?: string | null
           file_size?: number
           id?: string
           price?: number

@@ -8,7 +8,8 @@ export interface Pdf {
   description: string | null;
   author: string | null;
   cover_url: string | null;
-  file_path: string;
+  file_path: string | null;
+  drive_file_id: string;
   file_size: number;
   access_type: "paid" | "subscriber_bonus";
   price: number;
@@ -20,9 +21,9 @@ export function usePdfs(opts: { adminMode?: boolean } = {}) {
   return useQuery({
     queryKey: ["pdfs", opts.adminMode ? "admin" : "public"],
     queryFn: async () => {
-      const q = supabase.from("pdfs").select("*").order("created_at", { ascending: false });
-      if (!opts.adminMode) q.eq("active", true);
-      const { data, error } = await q;
+      const query = supabase.from("pdfs").select("*").order("created_at", { ascending: false });
+      if (!opts.adminMode) query.eq("active", true);
+      const { data, error } = await query;
       if (error) throw error;
       return (data ?? []) as Pdf[];
     },
@@ -41,27 +42,7 @@ export function useMyPdfPurchases() {
         .eq("user_id", user!.id)
         .eq("status", "approved");
       if (error) throw error;
-      return new Set((data ?? []).map((p) => p.pdf_id));
-    },
-  });
-}
-
-export function useActiveSubscription() {
-  const { user } = useAuth();
-  return useQuery({
-    queryKey: ["active-subscription", user?.id],
-    enabled: !!user,
-    queryFn: async () => {
-      const { data } = await supabase
-        .from("assinaturas")
-        .select("id, expires_at")
-        .eq("user_id", user!.id)
-        .eq("status", "active")
-        .order("starts_at", { ascending: false })
-        .limit(1)
-        .maybeSingle();
-      if (!data) return false;
-      return !data.expires_at || new Date(data.expires_at) > new Date();
+      return new Set((data ?? []).map((purchase) => purchase.pdf_id));
     },
   });
 }

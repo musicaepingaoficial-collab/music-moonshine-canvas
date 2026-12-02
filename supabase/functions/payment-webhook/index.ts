@@ -115,7 +115,7 @@ serve(async (req) => {
         pending_id: string | null;
         plan_slug: string | null;
         plan_name: string | null;
-        product_type: "subscription" | "pdf" | "discografias" | "unknown";
+        product_type: "subscription" | "pdf" | "repertoire_zip" | "discografias" | "unknown";
         product_title: string | null;
       } = {
         name: null, email: null, whatsapp: null, cpf: null,
@@ -150,7 +150,7 @@ serve(async (req) => {
             }
           }
         } else if (ref.startsWith("pdf:")) {
-          out.product_type = "pdf";
+          out.product_type = "repertoire_zip";
           const [, userId, pdfId] = ref.split(":");
           out.user_id = userId || null;
           if (userId) {
@@ -456,7 +456,7 @@ serve(async (req) => {
         });
       }
 
-      // ==== Compra avulsa de PDF ====
+      // ==== Compra avulsa de repertório ZIP (prefixo legado pdf:) ====
       if (ref.startsWith("pdf:")) {
         const [, userId, pdfId] = ref.split(":");
         if (!userId || !pdfId) {
@@ -497,11 +497,11 @@ serve(async (req) => {
             body: JSON.stringify({
               type: "purchase",
               title: `📕 Venda aprovada · R$ ${amount}`,
-              body: `${who} — PDF "${pdf?.title || "PDF"}" — ${method}`,
+              body: `${who} — Repertório ZIP "${pdf?.title || "Repertório"}" — ${method}`,
               url: "/admin/notificacoes",
               data: {
-                kind: "purchase_pdf",
-                product_type: "pdf",
+                kind: "purchase_repertoire_zip",
+                product_type: "repertoire_zip",
                 pdf_id: pdfId,
                 pdf_title: pdf?.title || null,
                 payment_method: method,

@@ -1,4 +1,4 @@
-import { Library, Heart, User, Tag, LogOut, FolderOpen, FileText, Gift, Music, Download, Disc } from "lucide-react";
+import { Library, Heart, User, Tag, LogOut, FolderOpen, Archive, Gift, Music, Download, Disc } from "lucide-react";
 import logo from "@/assets/logo.webp";
 import { NavLink } from "@/components/NavLink";
 import { useLocation } from "react-router-dom";
@@ -22,7 +22,7 @@ const menuItems = [
   { title: "Biblioteca", url: "/biblioteca", icon: Library },
   { title: "Músicas", url: "/musicas", icon: Music },
   { title: "Meus Repertórios", url: "/repertorios", icon: FolderOpen },
-  { title: "PDFs", url: "/pdfs", icon: FileText },
+  { title: "Repertórios ZIP", url: "/pdfs", icon: Archive },
   { title: "Favoritos", url: "/favoritos", icon: Heart },
   { title: "Assinatura", url: "/ofertas", icon: Tag },
   { title: "Discografias", url: "/discografias", icon: Disc },
