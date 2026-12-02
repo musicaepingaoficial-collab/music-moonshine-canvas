@@ -1,5 +1,6 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { rateLimit } from "../_shared/rate-limit.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -19,6 +20,7 @@ serve(async (req) => {
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   }
+  let authenticatedUserId: string | null = null;
   if (token !== serviceRoleKey) {
     const authClient = createClient(
       Deno.env.get("SUPABASE_URL")!,
@@ -31,6 +33,7 @@ serve(async (req) => {
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
+    authenticatedUserId = data.user.id;
   }
 
   try {
@@ -38,6 +41,18 @@ serve(async (req) => {
       Deno.env.get("SUPABASE_URL")!,
       serviceRoleKey
     );
+
+    // Usuários alimentam a série por amostragem. Uma janela global impede que
+    // uma conta autenticada crie milhares de métricas ou alertas em sequência.
+    if (authenticatedUserId) {
+      const sampleLimit = await rateLimit(supabase, "usage-metrics:global", 60, 1);
+      if (!sampleLimit.allowed) {
+        return new Response(JSON.stringify({ success: true, sampled: false }), {
+          status: 200,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+    }
 
 
 
