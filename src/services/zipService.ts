@@ -1,5 +1,6 @@
 import { supabase } from "@/integrations/supabase/client";
 import { downloadZip } from "client-zip";
+import type { DownloadStage } from "@/services/downloadDiagnostics";
 
 const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL;
 const DOWNLOAD_BATCH_SIZE = 20; // Limite da edge function `download`
@@ -53,8 +54,6 @@ type DownloadFile = {
   url: string | null;
   subfolder: string | null;
 };
-
-type DownloadStage = "preparing" | "downloading" | "saving";
 
 export type DownloadMultipleResult = {
   downloaded: number;
@@ -136,6 +135,41 @@ async function getJsonHeaders() {
     "Content-Type": "application/json",
     apikey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
   };
+}
+
+export async function reportDownloadFailure(details: {
+  stage: DownloadStage;
+  code: string;
+  technicalMessage: string;
+  totalFiles: number;
+  totalBytes: number;
+  directToDisk: boolean;
+}) {
+  try {
+    const headers = await getJsonHeaders();
+    const userAgent = typeof navigator !== "undefined" ? navigator.userAgent : "";
+    const browser = userAgent.includes("Edg/")
+      ? "Edge"
+      : userAgent.includes("Chrome/")
+        ? "Chrome"
+        : userAgent.includes("Firefox/")
+          ? "Firefox"
+          : userAgent.includes("Safari/")
+            ? "Safari"
+            : "Outro";
+    await fetch(`${SUPABASE_URL}/functions/v1/download`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({
+        action: "report-error",
+        ...details,
+        browser,
+        platform: typeof navigator !== "undefined" ? navigator.platform : "",
+      }),
+    });
+  } catch (error) {
+    console.warn("[zipService] Não foi possível registrar a falha do download", error);
+  }
 }
 
 async function requestDownloadBatch(musicaIds: string[], headers: Record<string, string>): Promise<DownloadFile[]> {
@@ -505,7 +539,6 @@ export async function downloadMultiple(
     if (writableStream) {
       // Caminho premium: streaming direto pro disco
       try {
-        await zipResponse.body!.pipeTo(writableStream);
         onProgress?.({
           downloaded,
           total,
@@ -513,6 +546,7 @@ export async function downloadMultiple(
           totalBytes: 0,
           stage: "saving",
         });
+        await zipResponse.body!.pipeTo(writableStream);
       } catch (err) {
         try { await writableStream.abort(); } catch { /* ignore */ }
         throw err;

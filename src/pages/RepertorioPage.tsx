@@ -12,8 +12,9 @@ import { ErrorState } from "@/components/ui/ErrorState";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { MusicGridSkeleton } from "@/components/ui/Skeletons";
 import { motion } from "framer-motion";
-import { ArrowLeft, Camera, ChevronDown, ChevronRight, Download, FolderOpen, HardDrive, Music2, Loader2, Eraser, ListPlus, LayoutGrid, List } from "lucide-react";
-import { downloadMultiple, hasFileSystemAccess, pickZipDestination, type DownloadArchiveItem } from "@/services/zipService";
+import { ArrowLeft, Camera, ChevronDown, ChevronRight, Download, FolderOpen, HardDrive, Music2, Loader2, Eraser, ListPlus, LayoutGrid, List, AlertTriangle, RefreshCw, X } from "lucide-react";
+import { downloadMultiple, hasFileSystemAccess, pickZipDestination, reportDownloadFailure, type DownloadArchiveItem } from "@/services/zipService";
+import { classifyDownloadError, type DownloadErrorInfo, type DownloadStage } from "@/services/downloadDiagnostics";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -76,8 +77,12 @@ const RepertorioPage = () => {
   const [downloadDone, setDownloadDone] = useState(0);
   const [downloadTotal, setDownloadTotal] = useState(0);
   const [downloadBytes, setDownloadBytes] = useState(0);
-  const [downloadStage, setDownloadStage] = useState<"preparing" | "downloading" | "saving">("preparing");
+  const [downloadStage, setDownloadStage] = useState<DownloadStage>("preparing");
   const [downloadCurrentFile, setDownloadCurrentFile] = useState<string>("");
+  const [downloadError, setDownloadError] = useState<{
+    info: DownloadErrorInfo;
+    retry: { items: DownloadArchiveItem[]; name: string; contextLabel: string };
+  } | null>(null);
   const [pendingDownload, setPendingDownload] = useState<{
     items: DownloadArchiveItem[];
     name: string;
@@ -309,6 +314,7 @@ const RepertorioPage = () => {
     name: string,
     contextLabel: string
   ) => {
+    setDownloadError(null);
     // IMPORTANTE: abrir o seletor "Salvar como…" ANTES de qualquer await,
     // senão o navegador rejeita por falta de user activation.
     let fileHandle: any = null;
@@ -329,11 +335,13 @@ const RepertorioPage = () => {
     setDownloadBytes(0);
     setDownloadStage("preparing");
     setDownloadCurrentFile("");
+    let currentStage: DownloadStage = "preparing";
     try {
       const result = await downloadMultiple(
         items.map((it) => it.id),
         name,
         (progress) => {
+          currentStage = progress.stage;
           setDownloadDone(progress.downloaded);
           setDownloadTotal(progress.total);
           setDownloadBytes(progress.bytesDownloaded);
@@ -351,8 +359,17 @@ const RepertorioPage = () => {
         toast.success(`Download concluido! ${result.downloaded} musicas em um unico ZIP.`);
       }
     } catch (error) {
-      const msg = error instanceof Error ? error.message : `Erro ao baixar ${contextLabel}.`;
-      if (msg !== "Download cancelado") toast.error(msg);
+      const info = classifyDownloadError(error, currentStage);
+      setDownloadError({ info, retry: { items, name, contextLabel } });
+      toast.error(info.message, { duration: 8000 });
+      void reportDownloadFailure({
+        stage: currentStage,
+        code: info.code,
+        technicalMessage: info.technicalMessage,
+        totalFiles: items.length,
+        totalBytes: items.reduce((sum, item) => sum + (Number(item.fileSize) || 0), 0),
+        directToDisk: Boolean(fileHandle),
+      });
     } finally {
       setDownloading(false);
     }
@@ -543,8 +560,21 @@ const RepertorioPage = () => {
             </div>
           </div>
 
-          {downloading && (
-            <div className="space-y-2 rounded-lg border border-border bg-card p-3 sm:p-4">
+          {(downloading || downloadError) && (
+            <div className={`space-y-3 rounded-lg border p-3 sm:p-4 ${downloadError ? "border-destructive/40 bg-destructive/5" : "border-border bg-card"}`}>
+              {downloadError && (
+                <div className="flex items-start gap-3">
+                  <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-destructive" />
+                  <div className="min-w-0 flex-1">
+                    <p className="font-semibold text-destructive">Download interrompido</p>
+                    <p className="mt-1 text-sm text-muted-foreground">{downloadError.info.message}</p>
+                    <p className="mt-1 text-xs text-muted-foreground">Código de diagnóstico: {downloadError.info.code}</p>
+                  </div>
+                  <Button variant="ghost" size="icon" className="h-8 w-8 shrink-0" onClick={() => setDownloadError(null)} aria-label="Fechar aviso">
+                    <X className="h-4 w-4" />
+                  </Button>
+                </div>
+              )}
               <div className="flex items-center justify-between text-[10px] sm:text-sm text-muted-foreground gap-2">
                 <span className="truncate">
                   {downloadStage === "preparing"
@@ -565,6 +595,19 @@ const RepertorioPage = () => {
               <p className="text-[10px] sm:text-xs text-muted-foreground/80">
                 ⚠️ Mantenha esta aba aberta e o computador ligado até o download concluir. Se o PC hibernar, o download será interrompido.
               </p>
+              {downloadError && (
+                <Button
+                  size="sm"
+                  onClick={() => {
+                    const retry = downloadError.retry;
+                    setDownloadError(null);
+                    void runDownload(retry.items, retry.name, retry.contextLabel);
+                  }}
+                >
+                  <RefreshCw className="mr-2 h-4 w-4" />
+                  Tentar novamente
+                </Button>
+              )}
             </div>
           )}
 

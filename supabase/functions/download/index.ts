@@ -71,6 +71,30 @@ serve(async (req) => {
     }
 
     const isAdmin = await isAdminUser(supabase, user.id);
+    const body = await req.json().catch(() => ({}));
+
+    if (body.action === "report-error") {
+      const allowedStages = new Set(["preparing", "downloading", "saving"]);
+      const stage = allowedStages.has(body.stage) ? body.stage : "unknown";
+      const safeText = (value: unknown, maxLength: number) => String(value ?? "")
+        .replace(/(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]+/gi, "$1 <REDACTED>")
+        .replace(/https?:\/\/\S+/gi, "<url>")
+        .slice(0, maxLength);
+      console.error("[Download:clientError]", {
+        stage,
+        code: safeText(body.code, 80),
+        message: safeText(body.technicalMessage, 300),
+        totalFiles: Math.max(0, Math.min(1000, Number(body.totalFiles) || 0)),
+        totalBytes: Math.max(0, Number(body.totalBytes) || 0),
+        directToDisk: Boolean(body.directToDisk),
+        browser: safeText(body.browser, 30),
+        platform: safeText(body.platform, 60),
+      });
+      return new Response(JSON.stringify({ ok: true }), {
+        status: 200,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
 
     if (!isAdmin && !checkRateLimit(user.id)) {
       return new Response(JSON.stringify({ error: "Limite de downloads por hora atingido. Tente novamente mais tarde." }), {
@@ -110,7 +134,7 @@ serve(async (req) => {
       }
     }
 
-    const { musicaIds } = await req.json();
+    const { musicaIds } = body;
 
     if (!musicaIds || !Array.isArray(musicaIds) || musicaIds.length === 0) {
       return new Response(JSON.stringify({ error: "IDs de músicas necessários" }), {
