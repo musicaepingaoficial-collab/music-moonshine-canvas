@@ -29,7 +29,7 @@ import {
   Pie
 } from "recharts";
 import { useState } from "react";
-import { format, subDays, startOfDay, endOfDay, isWithinInterval } from "date-fns";
+import { differenceInCalendarDays, format, subDays, startOfDay, endOfDay, isWithinInterval } from "date-fns";
 import { ptBR } from "date-fns/locale";
 
 const COLORS = ['#8884d8', '#82ca9d', '#ffc658', '#ff8042', '#0088FE', '#00C49F'];
@@ -65,16 +65,21 @@ const money = (value: number | null | undefined) =>
 
 export default function AdminSalesPageStats() {
   const navigate = useNavigate();
-  const [dateRange, setDateRange] = useState<number>(7); // days
+  const [dateRange, setDateRange] = useState<number | "all">(7);
 
   const { data: views, isLoading } = useQuery({
     queryKey: ["sales-page-views-full", dateRange],
     queryFn: async () => {
-      const { data, error } = await supabase
+      let query = supabase
         .from("sales_page_views")
         .select("*")
-        .gte("created_at", subDays(new Date(), dateRange).toISOString())
         .order("created_at", { ascending: true });
+
+      if (dateRange !== "all") {
+        query = query.gte("created_at", subDays(new Date(), dateRange).toISOString());
+      }
+
+      const { data, error } = await query;
       if (error) throw error;
       return data || [];
     }
@@ -103,13 +108,17 @@ export default function AdminSalesPageStats() {
   }
 
   // 1. Chart Data (Views by Day)
-  const chartData = Array.from({ length: dateRange + 1 }).map((_, i) => {
-    const date = subDays(new Date(), dateRange - i);
-    const dateStr = format(date, "dd/MM");
+  const chartDays = dateRange === "all"
+    ? Math.max(0, differenceInCalendarDays(new Date(), new Date(views?.[0]?.created_at ?? new Date())))
+    : dateRange;
+  const chartData = Array.from({ length: chartDays + 1 }).map((_, i) => {
+    const date = subDays(new Date(), chartDays - i);
+    const dateKey = format(date, "yyyy-MM-dd");
+    const dateLabel = format(date, dateRange === "all" ? "dd/MM/yy" : "dd/MM");
     const count = views?.filter(v => 
-      format(new Date(v.created_at), "dd/MM") === dateStr
+      format(new Date(v.created_at), "yyyy-MM-dd") === dateKey
     ).length || 0;
-    return { name: dateStr, views: count };
+    return { name: dateLabel, views: count };
   });
 
   // 2. Referrer Stats
@@ -175,6 +184,7 @@ export default function AdminSalesPageStats() {
             { label: "15d", val: 15 },
             { label: "30d", val: 30 },
             { label: "90d", val: 90 },
+            { label: "Tudo", val: "all" as const },
           ].map((r) => (
             <button
               key={r.val}
@@ -306,7 +316,9 @@ export default function AdminSalesPageStats() {
         <Card className="lg:col-span-2">
           <CardHeader>
             <CardTitle className="text-lg font-bold">Fluxo de Visitas</CardTitle>
-            <CardDescription>Visualizações diárias nos últimos {dateRange} dias</CardDescription>
+            <CardDescription>
+              {dateRange === "all" ? "Visualizações diárias de todo o período" : `Visualizações diárias nos últimos ${dateRange} dias`}
+            </CardDescription>
           </CardHeader>
           <CardContent className="h-[350px]">
             <ResponsiveContainer width="100%" height="100%">

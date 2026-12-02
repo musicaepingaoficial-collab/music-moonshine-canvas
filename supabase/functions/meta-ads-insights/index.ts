@@ -38,10 +38,11 @@ serve(async (req) => {
     if (!role) throw new Error("Acesso negado");
 
     const body = await req.json().catch(() => ({}));
+    const allTime = body.days === "all";
     const days = [7, 15, 30, 90].includes(Number(body.days)) ? Number(body.days) : 7;
     const until = new Date();
-    const since = new Date(until);
-    since.setUTCDate(since.getUTCDate() - days + 1);
+    const since = allTime ? new Date("2010-01-01T00:00:00.000Z") : new Date(until);
+    if (!allTime) since.setUTCDate(since.getUTCDate() - days + 1);
     const iso = (date: Date) => date.toISOString().slice(0, 10);
 
     const { data: secrets } = await admin
