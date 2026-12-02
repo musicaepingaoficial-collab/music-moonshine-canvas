@@ -1,5 +1,6 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { corsHeadersFor } from "../_shared/cors.ts";
+import { getClientIp, rateLimit } from "../_shared/rate-limit.ts";
 
 const TOKEN_TTL_MINUTES = 60;
 const PASSWORD_RESET_BASE_URL = "https://www.musicaepinga.com.br";
@@ -27,6 +28,16 @@ Deno.serve(async (req) => {
       Deno.env.get("SUPABASE_URL")!,
       Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
     );
+
+    // Impede abuso do endpoint para disparar e-mails em massa. A resposta
+    // continua neutra para não revelar se o endereço possui uma conta.
+    const ip = getClientIp(req);
+    const emailHash = await sha256(email);
+    const [ipLimit, emailLimit] = await Promise.all([
+      rateLimit(admin, `password-reset:ip:${ip}`, 3600, 10),
+      rateLimit(admin, `password-reset:email:${emailHash}`, 3600, 3),
+    ]);
+    if (!ipLimit.allowed || !emailLimit.allowed) return json({ ok: true });
 
     const { data: profile } = await admin
       .from("profiles")
