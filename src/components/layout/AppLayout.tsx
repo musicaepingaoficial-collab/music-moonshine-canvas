@@ -7,6 +7,7 @@ import { InstallBanner } from "@/components/pwa/InstallBanner";
 import { WelcomePopup } from "@/components/popup/WelcomePopup";
 import { RenewalReminderDialog } from "@/components/subscription/RenewalReminderDialog";
 import { useAdminPushAutoSync } from "@/hooks/useAdminPushAutoSync";
+import { TemporaryPasswordPrompt } from "@/components/auth/TemporaryPasswordPrompt";
 
 
 export function AppLayout() {
@@ -26,6 +27,7 @@ export function AppLayout() {
       <InstallBanner />
       <WelcomePopup />
       <RenewalReminderDialog />
+      <TemporaryPasswordPrompt />
     </SidebarProvider>
   );
 }

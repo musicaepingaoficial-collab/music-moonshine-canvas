@@ -11,6 +11,7 @@ import { useNavigate } from "react-router-dom";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { toast } from "sonner";
 import { sendPasswordReset } from "@/components/auth/ForgotPasswordDialog";
+import { TemporaryPasswordDialog } from "@/components/admin/TemporaryPasswordDialog";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -27,6 +28,7 @@ const AdminUserDetailsPage = () => {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [resetDialogOpen, setResetDialogOpen] = useState(false);
+  const [temporaryPasswordOpen, setTemporaryPasswordOpen] = useState(false);
   const [sendingReset, setSendingReset] = useState(false);
 
   const handleSendReset = async (email: string) => {
@@ -239,19 +241,34 @@ const AdminUserDetailsPage = () => {
       <AlertDialog open={resetDialogOpen} onOpenChange={setResetDialogOpen}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Enviar redefinição de senha?</AlertDialogTitle>
+            <AlertDialogTitle>Recuperar acesso do cliente</AlertDialogTitle>
             <AlertDialogDescription>
-              Um link de redefinição será enviado para <strong>{user.email}</strong>. O usuário poderá criar uma nova senha pelo link recebido.
+              Envie um link para <strong>{user.email}</strong> ou gere uma senha temporária pronta para acesso.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel disabled={sendingReset}>Cancelar</AlertDialogCancel>
+            <Button
+              variant="outline"
+              disabled={sendingReset}
+              onClick={() => {
+                setResetDialogOpen(false);
+                setTemporaryPasswordOpen(true);
+              }}
+            >
+              Criar senha temporária
+            </Button>
             <AlertDialogAction disabled={sendingReset} onClick={() => void handleSendReset(user.email)}>
-              {sendingReset ? <Loader2 className="h-4 w-4 animate-spin" /> : "Enviar email"}
+              {sendingReset ? <Loader2 className="h-4 w-4 animate-spin" /> : "Enviar link por e-mail"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+      <TemporaryPasswordDialog
+        open={temporaryPasswordOpen}
+        onOpenChange={setTemporaryPasswordOpen}
+        user={user}
+      />
     </div>
   );
 };

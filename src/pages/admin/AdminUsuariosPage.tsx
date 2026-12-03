@@ -33,6 +33,7 @@ import { toast } from "sonner";
 import { useNavigate } from "react-router-dom";
 import { WhatsAppRecoveryDialog } from "@/components/admin/WhatsAppRecoveryDialog";
 import { sendPasswordReset } from "@/components/auth/ForgotPasswordDialog";
+import { TemporaryPasswordDialog } from "@/components/admin/TemporaryPasswordDialog";
 
 interface UserWithSub {
   id: string;
@@ -69,6 +70,7 @@ const AdminUsuariosPage = () => {
   const [waTarget, setWaTarget] = useState<UserWithSub | null>(null);
   const [confirmText, setConfirmText] = useState("");
   const [resetTarget, setResetTarget] = useState<UserWithSub | null>(null);
+  const [temporaryPasswordTarget, setTemporaryPasswordTarget] = useState<UserWithSub | null>(null);
   const [sendingReset, setSendingReset] = useState(false);
 
   const handleSendReset = async (email: string) => {
@@ -490,19 +492,35 @@ const AdminUsuariosPage = () => {
       <AlertDialog open={!!resetTarget} onOpenChange={(v) => { if (!v) setResetTarget(null); }}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Enviar redefinição de senha?</AlertDialogTitle>
+            <AlertDialogTitle>Recuperar acesso do cliente</AlertDialogTitle>
             <AlertDialogDescription>
-              Um link de redefinição será enviado para <strong>{resetTarget?.email}</strong>. O usuário poderá criar uma nova senha pelo link recebido.
+              Envie um link para o cliente criar a própria senha ou gere uma senha temporária pronta para acesso.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel disabled={sendingReset}>Cancelar</AlertDialogCancel>
+            <Button
+              variant="outline"
+              disabled={sendingReset}
+              onClick={() => {
+                setTemporaryPasswordTarget(resetTarget);
+                setResetTarget(null);
+              }}
+            >
+              Criar senha temporária
+            </Button>
             <AlertDialogAction disabled={sendingReset} onClick={() => resetTarget && handleSendReset(resetTarget.email)}>
-              {sendingReset ? <Loader2 className="h-4 w-4 animate-spin" /> : "Enviar email"}
+              {sendingReset ? <Loader2 className="h-4 w-4 animate-spin" /> : "Enviar link por e-mail"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      <TemporaryPasswordDialog
+        open={!!temporaryPasswordTarget}
+        onOpenChange={(open) => { if (!open) setTemporaryPasswordTarget(null); }}
+        user={temporaryPasswordTarget}
+      />
 
       <Dialog open={!!viewTarget} onOpenChange={(v) => !v && setViewTarget(null)}>
         <DialogContent className="max-w-md w-[95vw] sm:w-full max-h-[90vh] overflow-y-auto p-4 sm:p-6">
