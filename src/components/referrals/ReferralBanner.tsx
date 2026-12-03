@@ -4,6 +4,7 @@ import { motion } from "framer-motion";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/hooks/useUser";
 import { useIndicacoes } from "@/hooks/useAfiliados";
+import { calculateAffiliateRewardMonths, nextAffiliateBonusAt } from "@/lib/affiliateRewards";
 
 export function ReferralBanner() {
   const navigate = useNavigate();
@@ -14,10 +15,10 @@ export function ReferralBanner() {
 
   const list = (indicacoes ?? []) as Array<{ status: string }>;
   const rewarded = list.filter((i) => i.status === "rewarded").length;
-  const goal = 10;
-  const remaining = Math.max(0, goal - rewarded);
-  const progress = Math.min(100, (rewarded / goal) * 100);
-  const rewardAchieved = rewarded >= goal;
+  const earnedMonths = calculateAffiliateRewardMonths(rewarded);
+  const nextBonus = nextAffiliateBonusAt(rewarded);
+  const remaining = nextBonus - rewarded;
+  const progress = Math.min(100, ((rewarded - (nextBonus - 10)) / 10) * 100);
 
   return (
     <motion.div
@@ -34,14 +35,12 @@ export function ReferralBanner() {
           <div>
             <div className="flex items-center gap-2">
               <h3 className="text-base sm:text-lg font-bold text-foreground">
-                Indique 10 amigos e ganhe 6 meses grátis
+                Indique e acumule meses grátis
               </h3>
               <Sparkles className="h-4 w-4 text-primary" />
             </div>
             <p className="mt-1 text-sm text-muted-foreground">
-              {rewardAchieved
-                ? "Parabéns! Você alcançou a meta de 10 indicações premiadas 🎉"
-                : `Cada amigo que assinar conta para a meta. Faltam ${remaining} para ganhar 6 meses grátis.`}
+              {`Você já conquistou ${earnedMonths} ${earnedMonths === 1 ? "mês" : "meses"}. Faltam ${remaining} indicações para o próximo bônus de 6 meses.`}
             </p>
 
             <div className="mt-3 flex items-center gap-3">
@@ -52,7 +51,7 @@ export function ReferralBanner() {
                 />
               </div>
               <span className="text-xs font-semibold text-foreground tabular-nums">
-                {rewarded}/{goal}
+                {rewarded}/{nextBonus}
               </span>
             </div>
           </div>

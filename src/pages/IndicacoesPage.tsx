@@ -6,6 +6,7 @@ import { Gift, Copy, Check, Share2, Crown, Users } from "lucide-react";
 import { useAfiliado, useIndicacoes, useGenerateAffiliateLink } from "@/hooks/useAfiliados";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
+import { calculateAffiliateRewardMonths, nextAffiliateBonusAt } from "@/lib/affiliateRewards";
 
 const IndicacoesPage = () => {
   const { data: afiliado, isLoading } = useAfiliado();
@@ -21,9 +22,10 @@ const IndicacoesPage = () => {
   }>;
   const rewarded = list.filter((i) => i.status === "rewarded").length;
   const pending = list.filter((i) => i.status === "pending").length;
-  const goal = 10;
-  const progress = Math.min(100, (rewarded / goal) * 100);
-  const rewardAchieved = rewarded >= goal;
+  const earnedMonths = calculateAffiliateRewardMonths(rewarded);
+  const nextBonus = nextAffiliateBonusAt(rewarded);
+  const currentBlockStart = nextBonus - 10;
+  const progress = Math.min(100, ((rewarded - currentBlockStart) / 10) * 100);
 
   const link = useMemo(() => {
     if (!afiliado?.code) return "";
@@ -48,7 +50,7 @@ const IndicacoesPage = () => {
     <div className="space-y-6">
       <Banner
         title="Indique e ganhe"
-        subtitle="Indique 10 amigos que assinem um plano e ganhe 6 meses grátis de acesso."
+        subtitle="A cada 2 assinantes você ganha 1 mês. A cada 10, recebe mais 6 meses de bônus."
       />
 
       {/* Cards de status */}
@@ -81,10 +83,8 @@ const IndicacoesPage = () => {
               <Crown className="h-5 w-5" />
             </div>
             <div>
-              <p className="text-xs text-muted-foreground">Para ganhar 6 meses</p>
-              <p className="text-2xl font-bold">
-                {rewardAchieved ? "✓" : `${Math.max(0, goal - rewarded)} restantes`}
-              </p>
+              <p className="text-xs text-muted-foreground">Meses conquistados</p>
+              <p className="text-2xl font-bold">{earnedMonths}</p>
             </div>
           </div>
         </Card>
@@ -93,8 +93,8 @@ const IndicacoesPage = () => {
       {/* Progresso */}
       <Card className="p-5">
         <div className="flex items-center justify-between">
-          <h3 className="font-semibold">Progresso para ganhar 6 meses grátis</h3>
-          <span className="text-sm font-semibold tabular-nums">{rewarded}/{goal}</span>
+          <h3 className="font-semibold">Próximo bônus de 6 meses</h3>
+          <span className="text-sm font-semibold tabular-nums">{rewarded}/{nextBonus}</span>
         </div>
         <div className="mt-3 h-3 overflow-hidden rounded-full bg-muted">
           <div
@@ -102,18 +102,16 @@ const IndicacoesPage = () => {
             style={{ width: `${progress}%` }}
           />
         </div>
-        {rewardAchieved && (
-          <p className="mt-3 text-sm text-emerald-600 dark:text-emerald-400 font-medium">
-            🎉 Meta alcançada: benefício de 6 meses grátis!
-          </p>
-        )}
+        <p className="mt-3 text-sm text-muted-foreground">
+          Faltam {nextBonus - rewarded} indicações para o próximo bônus. Os prêmios continuam acumulando sem limite.
+        </p>
       </Card>
 
       {/* Link de afiliado */}
       <Card className="p-5">
         <h3 className="font-semibold">Seu link de indicação</h3>
         <p className="mt-1 text-sm text-muted-foreground">
-          Compartilhe este link. Cada amigo que assinar conta para sua meta de 10 conversões pagas.
+          Compartilhe este link. Somente pagamentos aprovados contam para as recompensas cumulativas.
         </p>
 
         {!afiliado && (

@@ -663,16 +663,18 @@ serve(async (req) => {
         const total = rewardedCount ?? 0;
 
         if (indicadorId) {
-          let rewardGranted = false;
+          const entitledMonths = Math.floor(total / 2) + Math.floor(total / 10) * 6;
+          const alreadyGranted = Number((referral as any).afiliados?.reward_months_granted || 0);
+          const monthsToGrant = Math.max(0, entitledMonths - alreadyGranted);
 
-          if (total >= 10) {
-            // A atualização condicional funciona como trava: mesmo que dois
-            // webhooks cheguem juntos, o benefício é concedido apenas uma vez.
+          if (monthsToGrant > 0) {
+            // A comparação com o valor anterior funciona como trava contra
+            // webhooks concorrentes concedendo os mesmos meses duas vezes.
             const { data: claimedReward } = await supabase
               .from("afiliados")
-              .update({ six_month_reward_granted_at: new Date().toISOString() })
+              .update({ reward_months_granted: entitledMonths })
               .eq("id", afiliadoId)
-              .is("six_month_reward_granted_at", null)
+              .eq("reward_months_granted", alreadyGranted)
               .select("id")
               .maybeSingle();
 
@@ -686,20 +688,21 @@ serve(async (req) => {
                 .limit(1)
                 .maybeSingle();
 
-              // Planos vitalícios já concedidos no programa antigo são preservados.
+              let accessExtended = false;
+              // Vitalícios antigos permanecem vitalícios; apenas sincronizamos
+              // o contador para não tentar conceder os mesmos meses novamente.
               if (!ativa || ativa.expires_at !== null) {
                 const base = ativa?.expires_at && new Date(ativa.expires_at) > new Date()
                   ? new Date(ativa.expires_at)
                   : new Date();
-                base.setMonth(base.getMonth() + 6);
+                base.setMonth(base.getMonth() + monthsToGrant);
 
+                let extensionError = null;
                 if (ativa) {
-                  await supabase
-                    .from("assinaturas")
-                    .update({ expires_at: base.toISOString() })
-                    .eq("id", ativa.id);
+                  const { error } = await supabase.from("assinaturas").update({ expires_at: base.toISOString() }).eq("id", ativa.id);
+                  extensionError = error;
                 } else {
-                  await supabase.from("assinaturas").insert({
+                  const { error } = await supabase.from("assinaturas").insert({
                     user_id: indicadorId,
                     plan: "mensal",
                     status: "active",
@@ -707,25 +710,40 @@ serve(async (req) => {
                     starts_at: new Date().toISOString(),
                     expires_at: base.toISOString(),
                   });
+                  extensionError = error;
                 }
-                rewardGranted = true;
+                if (extensionError) {
+                  // Libera a trava para que a retentativa do webhook possa
+                  // conceder o benefício, em vez de perder a recompensa.
+                  await supabase
+                    .from("afiliados")
+                    .update({ reward_months_granted: alreadyGranted })
+                    .eq("id", afiliadoId)
+                    .eq("reward_months_granted", entitledMonths);
+                  throw extensionError;
+                }
+                accessExtended = true;
               }
 
               await supabase.from("notificacoes").insert({
                 user_id: indicadorId,
                 type: "success",
-                title: rewardGranted ? "🎉 Você ganhou 6 meses grátis!" : "🎉 Meta de indicações alcançada!",
-                message: rewardGranted
-                  ? "Você completou 10 indicações premiadas. Adicionamos 6 meses grátis ao seu acesso."
-                  : "Você completou 10 indicações premiadas. Seu acesso vitalício anterior foi preservado.",
+                title: accessExtended
+                  ? `🎁 Você ganhou ${monthsToGrant} ${monthsToGrant === 1 ? "mês" : "meses"} grátis!`
+                  : "🎉 Nova meta de indicações alcançada!",
+                message: accessExtended
+                  ? `Total acumulado pelo programa: ${entitledMonths} meses em ${total} indicações premiadas.`
+                  : "Seu acesso vitalício anterior continua ativo.",
               });
             }
           } else {
+            const nextPair = total % 2 === 0 ? total + 2 : total + 1;
+            const nextBonus = (Math.floor(total / 10) + 1) * 10;
             await supabase.from("notificacoes").insert({
               user_id: indicadorId,
               type: "success",
-              title: "🎯 Nova indicação premiada!",
-              message: `Sua indicação assinou um plano. Progresso para ganhar 6 meses grátis: ${total}/10.`,
+              title: "🎯 Nova indicação confirmada!",
+              message: `Você tem ${total} indicações. Próximo mês grátis em ${nextPair}; próximo bônus de 6 meses em ${nextBonus}.`,
             });
           }
         }
