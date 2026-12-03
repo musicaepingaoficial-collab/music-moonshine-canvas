@@ -4,7 +4,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Check, Crown, Loader2 } from "lucide-react";
+import { Check, Crown, Loader2, LogOut } from "lucide-react";
 import { CheckoutForm } from "./CheckoutForm";
 
 interface Plano {
@@ -19,11 +19,12 @@ interface Plano {
 interface SubscriptionDialogProps {
   open: boolean;
   onPaymentCompleted: () => void;
+  onSignOut?: () => void;
   initialPlanSlug?: string | null;
   prefill?: { fullName?: string; cpf?: string; email?: string; whatsapp?: string };
 }
 
-export function SubscriptionDialog({ open, onPaymentCompleted, initialPlanSlug, prefill }: SubscriptionDialogProps) {
+export function SubscriptionDialog({ open, onPaymentCompleted, onSignOut, initialPlanSlug, prefill }: SubscriptionDialogProps) {
   const [selectedPlan, setSelectedPlan] = useState<Plano | null>(null);
   const queryClient = useQueryClient();
 
@@ -72,6 +73,14 @@ export function SubscriptionDialog({ open, onPaymentCompleted, initialPlanSlug, 
         onPointerDownOutside={(e) => e.preventDefault()}
         onEscapeKeyDown={(e) => e.preventDefault()}
       >
+        {onSignOut && (
+          <div className="flex justify-end">
+            <Button variant="outline" size="sm" onClick={onSignOut} className="gap-2">
+              <LogOut className="h-4 w-4" />
+              Sair
+            </Button>
+          </div>
+        )}
         {isLoading ? (
           <div className="flex flex-col items-center justify-center py-12 gap-3">
             <Loader2 className="h-8 w-8 animate-spin text-primary" />

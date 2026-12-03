@@ -4,8 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth, useAssinatura, useProfile } from "@/hooks/useUser";
 import { SubscriptionDialog } from "@/components/subscription/SubscriptionDialog";
-import { Button } from "@/components/ui/button";
-import { Loader2, LogOut } from "lucide-react";
+import { Loader2 } from "lucide-react";
 
 const PlanosGatePage = () => {
   const navigate = useNavigate();
@@ -59,18 +58,6 @@ const PlanosGatePage = () => {
 
   return (
     <div className="relative flex min-h-screen items-center justify-center bg-background p-4">
-      <div className="fixed right-3 top-[calc(env(safe-area-inset-top)+0.75rem)] z-[90] sm:right-4 sm:top-4">
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={handleSignOut}
-          className="gap-2 border-border bg-background/95 shadow-lg backdrop-blur hover:bg-muted"
-        >
-          <LogOut className="h-4 w-4" />
-          Sair
-        </Button>
-      </div>
-
       {!initialPlanSlug && (
         <div className="w-full max-w-md space-y-6 text-center">
           <h1 className="text-2xl font-bold text-foreground">Escolha seu plano para continuar</h1>
@@ -83,6 +70,7 @@ const PlanosGatePage = () => {
       <SubscriptionDialog
         open={true}
         onPaymentCompleted={handleDone}
+        onSignOut={handleSignOut}
         initialPlanSlug={initialPlanSlug}
         prefill={{
           fullName: (profile as any)?.name || (user?.user_metadata as any)?.full_name || "",
