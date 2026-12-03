@@ -15,6 +15,20 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 
+const getErrorMessage = (error: unknown) => error instanceof Error ? error.message : "Ocorreu um erro inesperado.";
+
+const isValidCpf = (value: string) => {
+  const cpf = value.replace(/\D/g, "");
+  if (cpf.length !== 11 || /^(\d)\1{10}$/.test(cpf)) return false;
+  const digit = (size: number) => {
+    let sum = 0;
+    for (let index = 0; index < size; index += 1) sum += Number(cpf[index]) * (size + 1 - index);
+    const remainder = (sum * 10) % 11;
+    return remainder === 10 ? 0 : remainder;
+  };
+  return digit(9) === Number(cpf[9]) && digit(10) === Number(cpf[10]);
+};
+
 const AdminSitePage = () => {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
@@ -48,7 +62,7 @@ const AdminSitePage = () => {
       setCouponLimit("");
       queryClient.invalidateQueries({ queryKey: ["admin-coupons"] });
     },
-    onError: (e: any) => toast({ title: "Erro", description: e.message, variant: "destructive" })
+    onError: (error: unknown) => toast({ title: "Erro", description: getErrorMessage(error), variant: "destructive" })
   });
 
   const deleteCoupon = useMutation({
@@ -70,6 +84,12 @@ const AdminSitePage = () => {
   const [whatsapp, setWhatsapp] = useState("");
   const [discografiasValor, setDiscografiasValor] = useState("0");
   const [salesVideoUrl, setSalesVideoUrl] = useState("");
+  const [supplierName, setSupplierName] = useState("");
+  const [supplierCpf, setSupplierCpf] = useState("");
+  const [supplierTradeName, setSupplierTradeName] = useState("");
+  const [supplierAddress, setSupplierAddress] = useState("");
+  const [supplierEmail, setSupplierEmail] = useState("");
+  const [supplierPhone, setSupplierPhone] = useState("");
   const [uploadingVideo, setUploadingVideo] = useState(false);
 
   useEffect(() => {
@@ -80,6 +100,12 @@ const AdminSitePage = () => {
       setWhatsapp(settings.whatsapp_number || "");
       setDiscografiasValor(settings.discografias_valor?.toString() || "0");
       setSalesVideoUrl(settings.sales_video_url || "");
+      setSupplierName(settings.supplier_name || "");
+      setSupplierCpf(settings.supplier_cpf || "");
+      setSupplierTradeName(settings.supplier_trade_name || "Música e Pinga");
+      setSupplierAddress(settings.supplier_address || "");
+      setSupplierEmail(settings.supplier_email || "contato@musicaepinga.com.br");
+      setSupplierPhone(settings.supplier_phone || "");
     }
   }, [settings]);
 
@@ -95,8 +121,8 @@ const AdminSitePage = () => {
       const { data: pub } = supabase.storage.from("anuncios-images").getPublicUrl(path);
       setSalesVideoUrl(pub.publicUrl);
       toast({ title: "Vídeo enviado com sucesso!" });
-    } catch (err: any) {
-      toast({ title: "Erro no upload", description: err.message, variant: "destructive" });
+    } catch (error: unknown) {
+      toast({ title: "Erro no upload", description: getErrorMessage(error), variant: "destructive" });
     } finally {
       setUploadingVideo(false);
     }
@@ -104,6 +130,10 @@ const AdminSitePage = () => {
 
   const handleSave = async () => {
     if (!settings) return;
+    if (supplierCpf && !isValidCpf(supplierCpf)) {
+      toast({ title: "CPF inválido", description: "Confira os 11 dígitos do CPF do fornecedor.", variant: "destructive" });
+      return;
+    }
     try {
       await update.mutateAsync({
         id: settings.id,
@@ -114,6 +144,12 @@ const AdminSitePage = () => {
           whatsapp_number: whatsapp || null,
           discografias_valor: parseFloat(discografiasValor) || 0,
           sales_video_url: salesVideoUrl || null,
+          supplier_name: supplierName.trim() || null,
+          supplier_cpf: supplierCpf || null,
+          supplier_trade_name: supplierTradeName.trim() || null,
+          supplier_address: supplierAddress.trim() || null,
+          supplier_email: supplierEmail.trim() || null,
+          supplier_phone: supplierPhone.trim() || null,
         },
       });
 
@@ -124,8 +160,8 @@ const AdminSitePage = () => {
         .eq("slug", "discografias");
 
       toast({ title: "Configurações salvas", description: "As alterações foram aplicadas." });
-    } catch (e: any) {
-      toast({ title: "Erro", description: e.message, variant: "destructive" });
+    } catch (error: unknown) {
+      toast({ title: "Erro", description: getErrorMessage(error), variant: "destructive" });
     }
   };
 
@@ -273,6 +309,41 @@ const AdminSitePage = () => {
                       onChange={(e) => setMessage(e.target.value)}
                       className="resize-none"
                     />
+                  </div>
+                </div>
+              </div>
+
+              <div className="space-y-5 pt-4 border-t border-border/50">
+                <div>
+                  <Label className="text-xs font-bold uppercase text-muted-foreground">Identificação legal do fornecedor</Label>
+                  <p className="text-xs text-muted-foreground mt-1">
+                    Estes dados serão exibidos publicamente nos Termos de Uso. Preencha somente com informações verdadeiras.
+                  </p>
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                  <div className="space-y-2">
+                    <Label htmlFor="supplier-name">Nome civil completo</Label>
+                    <Input id="supplier-name" value={supplierName} onChange={(e) => setSupplierName(e.target.value)} placeholder="Nome completo do titular" />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="supplier-cpf">CPF</Label>
+                    <Input id="supplier-cpf" value={supplierCpf} onChange={(e) => setSupplierCpf(e.target.value.replace(/\D/g, "").slice(0, 11))} inputMode="numeric" placeholder="Somente números" />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="supplier-trade-name">Marca ou nome comercial</Label>
+                    <Input id="supplier-trade-name" value={supplierTradeName} onChange={(e) => setSupplierTradeName(e.target.value)} placeholder="Música e Pinga" />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="supplier-email">E-mail de atendimento</Label>
+                    <Input id="supplier-email" type="email" value={supplierEmail} onChange={(e) => setSupplierEmail(e.target.value)} placeholder="contato@musicaepinga.com.br" />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="supplier-phone">Telefone de atendimento</Label>
+                    <Input id="supplier-phone" value={supplierPhone} onChange={(e) => setSupplierPhone(e.target.value)} placeholder="(85) 99999-9999" />
+                  </div>
+                  <div className="space-y-2 md:col-span-2">
+                    <Label htmlFor="supplier-address">Endereço físico completo</Label>
+                    <Textarea id="supplier-address" rows={2} value={supplierAddress} onChange={(e) => setSupplierAddress(e.target.value)} placeholder="Logradouro, número, complemento, bairro, cidade/UF e CEP" />
                   </div>
                 </div>
               </div>

@@ -10,6 +10,12 @@ export interface SiteSettings {
   discografias_valor: number;
   updated_at: string;
   sales_video_url: string | null;
+  supplier_name: string | null;
+  supplier_cpf: string | null;
+  supplier_trade_name: string | null;
+  supplier_address: string | null;
+  supplier_email: string | null;
+  supplier_phone: string | null;
 }
 
 export interface PixelSettings {

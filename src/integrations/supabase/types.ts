@@ -1453,6 +1453,12 @@ export type Database = {
           maintenance_mode: boolean
           maintenance_title: string
           sales_video_url: string | null
+          supplier_address: string | null
+          supplier_cpf: string | null
+          supplier_email: string | null
+          supplier_name: string | null
+          supplier_phone: string | null
+          supplier_trade_name: string | null
           updated_at: string
           updated_by: string | null
           whatsapp_number: string | null
@@ -1464,6 +1470,12 @@ export type Database = {
           maintenance_mode?: boolean
           maintenance_title?: string
           sales_video_url?: string | null
+          supplier_address?: string | null
+          supplier_cpf?: string | null
+          supplier_email?: string | null
+          supplier_name?: string | null
+          supplier_phone?: string | null
+          supplier_trade_name?: string | null
           updated_at?: string
           updated_by?: string | null
           whatsapp_number?: string | null
@@ -1475,6 +1487,12 @@ export type Database = {
           maintenance_mode?: boolean
           maintenance_title?: string
           sales_video_url?: string | null
+          supplier_address?: string | null
+          supplier_cpf?: string | null
+          supplier_email?: string | null
+          supplier_name?: string | null
+          supplier_phone?: string | null
+          supplier_trade_name?: string | null
           updated_at?: string
           updated_by?: string | null
           whatsapp_number?: string | null
