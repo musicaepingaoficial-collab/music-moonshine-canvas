@@ -20,7 +20,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Calendar } from "@/components/ui/calendar";
 import { cn } from "@/lib/utils";
 import { format } from "date-fns";
-import { needsSaleEnrichment, parseSaleAmount, saleProduct } from "@/lib/adminPushEvents";
+import { needsSaleEnrichment, parseSaleAmount, saleNotificationTestCases, saleProduct } from "@/lib/adminPushEvents";
 import { useSearchParams } from "react-router-dom";
 
 type DateFilter = "today" | "yesterday" | "week" | "month" | "all" | "custom";
@@ -83,6 +83,7 @@ const AdminNotificacoesPage = () => {
   const [page, setPage] = useState(0);
   const [dateFilter, setDateFilter] = useState<DateFilter>("all");
   const [customRange, setCustomRange] = useState<{ from?: Date; to?: Date }>({});
+  const [testSaleType, setTestSaleType] = useState("subscription");
   const [searchParams] = useSearchParams();
   const selectedEventId = searchParams.get("event");
 
@@ -224,16 +225,33 @@ const AdminNotificacoesPage = () => {
   const handleTest = async () => {
     setBusy(true);
     try {
-      const { error } = await supabase.functions.invoke("send-admin-push", {
-        body: {
-          type: "test",
-          title: "🔔 Notificação de teste",
-          body: "Push está funcionando neste dispositivo.",
-          url: "/admin",
-        },
+      const cases = testSaleType === "all"
+        ? saleNotificationTestCases
+        : saleNotificationTestCases.filter((item) => item.id === testSaleType);
+      for (const item of cases) {
+        const { error } = await supabase.functions.invoke("send-admin-push", {
+          body: {
+            type: "test",
+            title: `[TESTE] ${item.title}`,
+            body: item.body,
+            url: "/admin/notificacoes",
+            data: {
+              kind: item.kind,
+              ...item.data,
+              buyer_name: "Cliente de Teste",
+              buyer_email: "cliente.teste@exemplo.com",
+              buyer_whatsapp: "5588999999999",
+              is_test: true,
+              test_id: `${item.id}-${Date.now()}`,
+            },
+          },
+        });
+        if (error) throw error;
+      }
+      toast({
+        title: cases.length > 1 ? `${cases.length} testes enviados` : "Teste de venda enviado",
+        description: "Aguarde as notificações chegarem nos dispositivos inscritos.",
       });
-      if (error) throw error;
-      toast({ title: "Teste enviado", description: "Aguarde a notificação chegar." });
     } catch (e: any) {
       toast({ title: "Erro", description: e.message, variant: "destructive" });
     } finally {
@@ -266,7 +284,8 @@ const AdminNotificacoesPage = () => {
               : "Ative para receber notificações mesmo com o app fechado."}
           </CardDescription>
         </CardHeader>
-        <CardContent className="flex flex-wrap gap-3">
+        <CardContent className="space-y-4">
+          <div className="flex flex-wrap gap-3">
           {!subscribed ? (
             <Button onClick={handleEnable} disabled={!supported || busy} className="bg-primary text-primary-foreground hover:bg-primary/90">
               <Bell className="h-4 w-4 mr-2" />
@@ -278,11 +297,33 @@ const AdminNotificacoesPage = () => {
                 <BellOff className="h-4 w-4 mr-2" />
                 Desativar neste dispositivo
               </Button>
-              <Button variant="secondary" onClick={handleTest} disabled={busy}>
-                <Send className="h-4 w-4 mr-2" />
-                Enviar teste
-              </Button>
             </>
+          )}
+          </div>
+          {subscribed && (
+            <div className="rounded-lg border border-border/60 bg-muted/20 p-4 space-y-3">
+              <div>
+                <Label htmlFor="test-sale-type" className="font-semibold">Testar notificação de venda</Label>
+                <p className="text-xs text-muted-foreground mt-1">Os testes são identificados e usam dados fictícios.</p>
+              </div>
+              <div className="flex flex-col sm:flex-row gap-3">
+                <Select value={testSaleType} onValueChange={setTestSaleType}>
+                  <SelectTrigger id="test-sale-type" className="sm:max-w-xs">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {saleNotificationTestCases.map((item) => (
+                      <SelectItem key={item.id} value={item.id}>{item.label}</SelectItem>
+                    ))}
+                    <SelectItem value="all">Todos os tipos (7 notificações)</SelectItem>
+                  </SelectContent>
+                </Select>
+                <Button variant="secondary" onClick={handleTest} disabled={busy}>
+                  <Send className="h-4 w-4 mr-2" />
+                  {busy ? "Enviando..." : "Enviar teste de venda"}
+                </Button>
+              </div>
+            </div>
           )}
         </CardContent>
       </Card>
