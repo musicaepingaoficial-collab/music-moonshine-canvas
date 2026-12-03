@@ -2,6 +2,7 @@
 // Body: { type: "purchase" | "pix_generated" | "purchase_rejected" | "purchase_refunded" | "test", title: string, body: string, url?: string, data?: any }
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
+import webpush from "npm:web-push@3.6.7";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -12,6 +13,7 @@ const corsHeaders = {
 const VAPID_PUBLIC = Deno.env.get("VAPID_PUBLIC_KEY")!;
 const VAPID_PRIVATE = Deno.env.get("VAPID_PRIVATE_KEY")!;
 const VAPID_SUBJECT = Deno.env.get("VAPID_SUBJECT") || "mailto:admin@repertoriomusicaepinga.com.br";
+webpush.setVapidDetails(VAPID_SUBJECT, VAPID_PUBLIC, VAPID_PRIVATE);
 
 const PREF_BY_TYPE: Record<string, string | null> = {
   purchase: "notify_purchase",
@@ -209,23 +211,20 @@ Deno.serve(async (req) => {
     // Processamos em série para evitar problemas de concorrência ou limites de rate
     for (const s of subscriptionRows) {
       try {
-        const vapidHeaders = await getVapidHeaders(s.endpoint);
-        const res = await fetch(s.endpoint, {
-          method: "POST",
-          headers: { ...vapidHeaders, "TTL": "60", "Content-Type": "text/plain;charset=utf-8" },
-          body: notificationPayload,
-        });
-
-        if (res.ok) {
-          sent++;
-        } else if (res.status === 404 || res.status === 410) {
+        await webpush.sendNotification(
+          { endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } },
+          notificationPayload,
+          { TTL: 60 },
+        );
+        sent++;
+      } catch (err: any) {
+        const status = Number(err?.statusCode || err?.status || 0);
+        if (status === 404 || status === 410) {
           removed++;
           await supabase.from("admin_push_subscriptions").delete().eq("id", s.id);
         } else {
-          errors.push(`${res.status}: ${await res.text()}`);
+          errors.push(`${status || "erro"}: ${err?.body || err?.message || "Falha no envio"}`);
         }
-      } catch (err) {
-        errors.push(err.message);
       }
     }
 
