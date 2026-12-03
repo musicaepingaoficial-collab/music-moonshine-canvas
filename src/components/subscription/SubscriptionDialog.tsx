@@ -28,12 +28,12 @@ export function SubscriptionDialog({ open, onPaymentCompleted, initialPlanSlug, 
   const queryClient = useQueryClient();
 
   const { data: planos, isLoading } = useQuery<Plano[]>({
-    queryKey: ["planos"],
+    queryKey: ["planos", "subscription-dialog"],
     queryFn: async () => {
       const { data, error } = await (supabase.from("planos" as any) as any)
         .select("*")
         .eq("active", true)
-        .neq("slug", "trial")
+        .in("slug", ["mensal", "anual"])
         .order("price", { ascending: true });
       if (error) throw error;
       return (data ?? []) as Plano[];
@@ -57,18 +57,18 @@ export function SubscriptionDialog({ open, onPaymentCompleted, initialPlanSlug, 
   };
 
   const getDurationLabel = (days: number | null) => {
-    if (days === null) return "Acesso vitalício";
+    if (days === null) return "Acesso sem vencimento";
     if (days === 30) return "30 dias";
     if (days === 90) return "3 meses";
     return `${days} dias`;
   };
 
-  const isHighlighted = (slug: string) => slug === "vitalicio";
+  const isHighlighted = (slug: string) => slug === "anual";
 
   return (
     <Dialog open={open}>
       <DialogContent
-        className="max-w-2xl [&>button]:hidden"
+        className="max-h-[92dvh] max-w-3xl overflow-y-auto [&>button]:hidden"
         onPointerDownOutside={(e) => e.preventDefault()}
         onEscapeKeyDown={(e) => e.preventDefault()}
       >
@@ -97,12 +97,12 @@ export function SubscriptionDialog({ open, onPaymentCompleted, initialPlanSlug, 
             <DialogHeader>
               <DialogTitle className="text-center text-xl">Escolha seu plano</DialogTitle>
               <DialogDescription className="text-center">
-                Assine para ter acesso completo à plataforma.
+                Escolha entre 30 dias ou 1 ano de acesso completo à plataforma.
               </DialogDescription>
             </DialogHeader>
 
             <div className="space-y-5">
-              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              <div className="mx-auto grid max-w-2xl gap-4 sm:grid-cols-2">
                 {planos?.map((plano) => {
                   const highlighted = isHighlighted(plano.slug);
                   return (
@@ -117,17 +117,22 @@ export function SubscriptionDialog({ open, onPaymentCompleted, initialPlanSlug, 
                       {highlighted && (
                         <Badge className="absolute -top-2.5 left-1/2 -translate-x-1/2 gap-1 bg-primary text-primary-foreground text-[10px]">
                           <Crown className="h-3 w-3" />
-                          Melhor oferta
+                          Melhor custo-benefício
                         </Badge>
                       )}
                       <h3 className="font-bold text-foreground">{plano.name}</h3>
                       <p className="text-xs text-muted-foreground">{getDurationLabel(plano.duration_days)}</p>
-                      <div className="mt-2">
+                      <div className="mt-3">
                         <span className="text-2xl font-extrabold text-foreground">
                           R$ {plano.price.toFixed(2).replace(".", ",")}
                         </span>
+                        {plano.slug === "anual" && (
+                          <p className="mt-1 text-xs font-medium text-primary">
+                            Equivale a R$ {(plano.price / 12).toFixed(2).replace(".", ",")} por mês
+                          </p>
+                        )}
                       </div>
-                      <ul className="mt-3 space-y-1.5 flex-1">
+                      <ul className="mt-4 flex-1 space-y-2.5">
                         <li className="flex items-center gap-1.5 text-xs text-foreground">
                           <Check className="h-3.5 w-3.5 text-primary" />
                           Downloads ilimitados
@@ -136,6 +141,14 @@ export function SubscriptionDialog({ open, onPaymentCompleted, initialPlanSlug, 
                           <Check className="h-3.5 w-3.5 text-primary" />
                           Baixar pastas e repertórios
                         </li>
+                        <li className="flex items-center gap-1.5 text-xs text-foreground">
+                          <Check className="h-3.5 w-3.5 text-primary" />
+                          Player para ouvir antes de baixar
+                        </li>
+                        <li className="flex items-center gap-1.5 text-xs text-foreground">
+                          <Check className="h-3.5 w-3.5 text-primary" />
+                          Acesso pelo celular e computador
+                        </li>
                       </ul>
                       <Button
                         className="mt-4 w-full"
@@ -143,7 +156,7 @@ export function SubscriptionDialog({ open, onPaymentCompleted, initialPlanSlug, 
                         variant={highlighted ? "default" : "outline"}
                         onClick={() => setSelectedPlan(plano)}
                       >
-                        Assinar
+                        Escolher plano {plano.slug === "anual" ? "anual" : "mensal"}
                       </Button>
                     </div>
                   );
