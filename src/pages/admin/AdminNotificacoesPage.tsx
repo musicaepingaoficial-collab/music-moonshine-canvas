@@ -173,9 +173,16 @@ const AdminNotificacoesPage = () => {
     try {
       const sub = await subscribePush();
       const row = subscriptionToRow(sub);
+      if (row.user_agent) {
+        await (supabase.from("admin_push_subscriptions" as any) as any)
+          .delete()
+          .eq("user_id", user.id)
+          .eq("user_agent", row.user_agent)
+          .like("device_id", "legacy-%");
+      }
       const { error } = await (supabase.from("admin_push_subscriptions" as any) as any).upsert(
         { user_id: user.id, ...row },
-        { onConflict: "endpoint" }
+        { onConflict: "user_id,device_id" }
       );
       if (error) throw error;
       setSubscribed(true);

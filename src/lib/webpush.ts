@@ -50,6 +50,18 @@ export async function unsubscribePush(): Promise<boolean> {
   return await sub.unsubscribe();
 }
 
+const PUSH_DEVICE_ID_KEY = "admin-push-device-id";
+
+export function getPushDeviceId(): string {
+  if (typeof localStorage === "undefined") return "server";
+  let deviceId = localStorage.getItem(PUSH_DEVICE_ID_KEY);
+  if (!deviceId) {
+    deviceId = crypto.randomUUID();
+    localStorage.setItem(PUSH_DEVICE_ID_KEY, deviceId);
+  }
+  return deviceId;
+}
+
 export function subscriptionToRow(sub: PushSubscription) {
   const json = sub.toJSON();
   return {
@@ -57,5 +69,6 @@ export function subscriptionToRow(sub: PushSubscription) {
     p256dh: json.keys?.p256dh ?? "",
     auth: json.keys?.auth ?? "",
     user_agent: typeof navigator !== "undefined" ? navigator.userAgent : null,
+    device_id: getPushDeviceId(),
   };
 }

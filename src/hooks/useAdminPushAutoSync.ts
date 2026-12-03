@@ -49,9 +49,16 @@ export function useAdminPushAutoSync() {
         if (cancelled || !sub) return;
 
         const row = subscriptionToRow(sub);
+        if (row.user_agent) {
+          await (supabase.from("admin_push_subscriptions" as any) as any)
+            .delete()
+            .eq("user_id", user.id)
+            .eq("user_agent", row.user_agent)
+            .like("device_id", "legacy-%");
+        }
         const { error } = await (supabase.from("admin_push_subscriptions" as any) as any).upsert(
           { user_id: user.id, ...row, last_used_at: new Date().toISOString() },
-          { onConflict: "endpoint" }
+          { onConflict: "user_id,device_id" }
         );
         if (error) {
           console.warn("[push-autosync] upsert falhou:", error);
@@ -80,9 +87,10 @@ export function useAdminPushAutoSync() {
             p256dh: json?.keys?.p256dh ?? "",
             auth: json?.keys?.auth ?? "",
             user_agent: typeof navigator !== "undefined" ? navigator.userAgent : null,
+            device_id: subscriptionToRow({ toJSON: () => json } as PushSubscription).device_id,
             last_used_at: new Date().toISOString(),
           },
-          { onConflict: "endpoint" }
+          { onConflict: "user_id,device_id" }
         );
       } catch (err) {
         console.warn("[push-autosync] sw message upsert falhou:", err);
