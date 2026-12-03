@@ -14,14 +14,9 @@ const escapeHtml = (value: string) => value
   .replaceAll("'", "&#039;");
 
 const generatePassword = () => {
-  const letters = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
-  const digits = "23456789";
-  const alphabet = `${letters}${digits}`;
-  const bytes = crypto.getRandomValues(new Uint8Array(10));
-  const chars = Array.from(bytes, (byte) => alphabet[byte % alphabet.length]);
-  chars[0] = letters[bytes[0] % letters.length];
-  chars[1] = digits[bytes[1] % digits.length];
-  return `Mp-${chars.slice(0, 4).join("")}-${chars.slice(4).join("")}`;
+  const bytes = crypto.getRandomValues(new Uint8Array(6));
+  const numbers = Array.from(bytes, (byte) => String(byte % 10)).join("");
+  return `Music@${numbers}`;
 };
 
 Deno.serve(async (req) => {
@@ -85,14 +80,38 @@ Deno.serve(async (req) => {
       body: JSON.stringify({
         to: target.email,
         subject: "Sua senha temporária - Música e Pinga",
-        html: `
-          <h2>Nova senha de acesso</h2>
-          <p>Olá${name ? ` ${escapeHtml(name)}` : ""}, uma senha temporária foi criada para sua conta.</p>
-          <p style="font-size:20px"><strong>${escapeHtml(temporaryPassword)}</strong></p>
-          <p>Acesse <a href="https://musicaepinga.com.br/login">musicaepinga.com.br/login</a> usando seu e-mail e essa senha.</p>
-          <p>Ao entrar, você poderá criar outra senha ou continuar usando esta.</p>
-          <p style="font-size:13px;color:#666">Se você não solicitou ajuda, entre em contato com nosso suporte.</p>
-        `,
+        useTemplate: false,
+        html: `<!doctype html>
+<html lang="pt-BR">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Sua senha temporária</title></head>
+<body style="margin:0;padding:0;background:#f1f5f4;font-family:Arial,Helvetica,sans-serif;color:#17201d">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f1f5f4;padding:24px 12px">
+    <tr><td align="center">
+      <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:600px;background:#ffffff;border:1px solid #dce5e1;border-radius:16px;overflow:hidden">
+        <tr><td align="center" style="background:#0ca678;padding:30px 20px">
+          <div style="font-size:25px;line-height:32px;font-weight:800;letter-spacing:2px;color:#ffffff">MÚSICA E PINGA</div>
+        </td></tr>
+        <tr><td style="padding:32px 28px">
+          <h1 style="margin:0 0 16px;font-size:24px;line-height:32px;color:#10231d">Sua senha temporária</h1>
+          <p style="margin:0 0 20px;font-size:16px;line-height:25px;color:#44534e">Olá${name ? ` ${escapeHtml(name)}` : ""}! Criamos uma senha temporária para você acessar sua conta.</p>
+          <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin:0 0 24px;background:#e9fbf4;border:2px solid #0ca678;border-radius:12px">
+            <tr><td align="center" style="padding:22px 12px">
+              <div style="font-size:12px;line-height:18px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:#26705a">Sua senha</div>
+              <div style="margin-top:6px;font-family:Courier New,monospace;font-size:30px;line-height:38px;font-weight:800;letter-spacing:1px;color:#071b15">${escapeHtml(temporaryPassword)}</div>
+            </td></tr>
+          </table>
+          <table role="presentation" cellspacing="0" cellpadding="0" style="margin:0 auto 24px"><tr><td align="center" bgcolor="#0ca678" style="border-radius:9px">
+            <a href="https://musicaepinga.com.br/login" style="display:inline-block;padding:15px 28px;font-size:16px;font-weight:700;color:#ffffff;text-decoration:none">Entrar no Música e Pinga</a>
+          </td></tr></table>
+          <p style="margin:0 0 12px;font-size:15px;line-height:24px;color:#44534e"><strong style="color:#17201d">E-mail de acesso:</strong> ${escapeHtml(target.email)}</p>
+          <p style="margin:0 0 18px;font-size:15px;line-height:24px;color:#44534e">Ao entrar, você poderá criar uma nova senha ou continuar usando esta senha temporária.</p>
+          <p style="margin:0;padding:14px 16px;background:#fff8e6;border-left:4px solid #f59f00;font-size:13px;line-height:20px;color:#684d08">Não compartilhe esta senha. Se você não solicitou ajuda, fale com nosso suporte.</p>
+        </td></tr>
+        <tr><td align="center" style="padding:20px;border-top:1px solid #e6ece9;font-size:12px;line-height:18px;color:#71807a">© ${new Date().getFullYear()} Música e Pinga · contato@musicaepinga.com.br</td></tr>
+      </table>
+    </td></tr>
+  </table>
+</body></html>`,
       }),
     });
     emailSent = emailResponse.ok;

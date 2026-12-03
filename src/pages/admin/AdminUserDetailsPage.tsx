@@ -160,7 +160,15 @@ const AdminUserDetailsPage = () => {
                 onClick={() => setResetDialogOpen(true)}
               >
                 <KeyRound className="h-4 w-4" />
-                Enviar redefinição de senha
+                Enviar link de redefinição
+              </Button>
+              <Button
+                className="w-full gap-2 border-emerald-500/40 text-emerald-500 hover:bg-emerald-500/10 hover:text-emerald-400"
+                variant="outline"
+                onClick={() => setTemporaryPasswordOpen(true)}
+              >
+                <KeyRound className="h-4 w-4" />
+                Criar senha temporária
               </Button>
               <Button 
                 className="w-full gap-2" 
@@ -241,23 +249,13 @@ const AdminUserDetailsPage = () => {
       <AlertDialog open={resetDialogOpen} onOpenChange={setResetDialogOpen}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Recuperar acesso do cliente</AlertDialogTitle>
+            <AlertDialogTitle>Enviar link de redefinição?</AlertDialogTitle>
             <AlertDialogDescription>
-              Envie um link para <strong>{user.email}</strong> ou gere uma senha temporária pronta para acesso.
+              Um link será enviado para <strong>{user.email}</strong>. O cliente poderá criar uma nova senha por esse link.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel disabled={sendingReset}>Cancelar</AlertDialogCancel>
-            <Button
-              variant="outline"
-              disabled={sendingReset}
-              onClick={() => {
-                setResetDialogOpen(false);
-                setTemporaryPasswordOpen(true);
-              }}
-            >
-              Criar senha temporária
-            </Button>
             <AlertDialogAction disabled={sendingReset} onClick={() => void handleSendReset(user.email)}>
               {sendingReset ? <Loader2 className="h-4 w-4 animate-spin" /> : "Enviar link por e-mail"}
             </AlertDialogAction>
