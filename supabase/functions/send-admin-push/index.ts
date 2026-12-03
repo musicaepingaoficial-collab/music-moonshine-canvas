@@ -180,8 +180,25 @@ Deno.serve(async (req) => {
       allowedAdmins = adminIds.filter((id) => prefMap.get(id) !== false);
     }
 
-    const { data: subs } = await supabase.from("admin_push_subscriptions").select("id, endpoint, p256dh, auth").in("user_id", allowedAdmins);
-    const subscriptionRows = subs ?? [];
+    const { data: subs } = await supabase
+      .from("admin_push_subscriptions")
+      .select("id, user_id, endpoint, p256dh, auth, user_agent, last_used_at")
+      .in("user_id", allowedAdmins);
+
+    // Chrome e o PWA instalado podem criar endpoints diferentes para o mesmo
+    // navegador. Envia somente para o registro mais recente desse navegador,
+    // preservando outros aparelhos com user-agent diferente.
+    const latestSubscriptionByBrowser = new Map<string, any>();
+    for (const subscription of subs ?? []) {
+      const browserKey = subscription.user_agent
+        ? `${subscription.user_id}:${subscription.user_agent}`
+        : `${subscription.user_id}:${subscription.endpoint}`;
+      const current = latestSubscriptionByBrowser.get(browserKey);
+      if (!current || new Date(subscription.last_used_at).getTime() > new Date(current.last_used_at).getTime()) {
+        latestSubscriptionByBrowser.set(browserKey, subscription);
+      }
+    }
+    const subscriptionRows = [...latestSubscriptionByBrowser.values()];
 
     // Deduplicate by (event_type, mp_payment_id) — protected at the DB level by a unique partial index.
     // If a duplicate webhook fires (MP retries), skip the push and the log insert.

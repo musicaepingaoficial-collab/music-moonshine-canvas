@@ -10,4 +10,10 @@ describe("inscrições push duplicadas", () => {
     expect(migration).toContain("admin_push_subscriptions_user_device_key");
     expect(migration).toContain("ranked.position > 1");
   });
+
+  it("envia somente para a inscrição mais recente do mesmo navegador", () => {
+    const sender = readFileSync(resolve(process.cwd(), "supabase/functions/send-admin-push/index.ts"), "utf8");
+    expect(sender).toContain("latestSubscriptionByBrowser");
+    expect(sender).toContain("user_agent, last_used_at");
+  });
 });
