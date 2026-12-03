@@ -663,7 +663,18 @@ serve(async (req) => {
         const total = rewardedCount ?? 0;
 
         if (indicadorId) {
-          const entitledMonths = Math.floor(total / 2) + Math.floor(total / 10) * 6;
+          const { data: programSettings } = await supabase
+            .from("affiliate_program_settings")
+            .select("enabled, referrals_per_reward, months_per_reward, bonus_interval, bonus_months")
+            .eq("id", 1)
+            .maybeSingle();
+          if (!programSettings?.enabled) {
+            console.log("[affiliate] programa pausado; conversão registrada sem recompensa");
+          }
+          const entitledMonths = programSettings?.enabled
+            ? Math.floor(total / programSettings.referrals_per_reward) * programSettings.months_per_reward
+              + Math.floor(total / programSettings.bonus_interval) * programSettings.bonus_months
+            : 0;
           const alreadyGranted = Number((referral as any).afiliados?.reward_months_granted || 0);
           const monthsToGrant = Math.max(0, entitledMonths - alreadyGranted);
 
@@ -735,15 +746,26 @@ serve(async (req) => {
                   ? `Total acumulado pelo programa: ${entitledMonths} meses em ${total} indicações premiadas.`
                   : "Seu acesso vitalício anterior continua ativo.",
               });
+              await supabase.from("affiliate_reward_events").insert({
+                afiliado_id: afiliadoId,
+                indicacao_id: referral.id,
+                months_delta: accessExtended ? monthsToGrant : 0,
+                referral_count: total,
+                event_type: "automatic",
+                reason: accessExtended ? "Recompensa cumulativa automática" : "Meta registrada; vitalício preservado",
+              });
             }
           } else {
-            const nextPair = total % 2 === 0 ? total + 2 : total + 1;
-            const nextBonus = (Math.floor(total / 10) + 1) * 10;
+            const referralsPerReward = programSettings?.referrals_per_reward ?? 2;
+            const bonusInterval = programSettings?.bonus_interval ?? 10;
+            const bonusMonths = programSettings?.bonus_months ?? 6;
+            const nextPair = (Math.floor(total / referralsPerReward) + 1) * referralsPerReward;
+            const nextBonus = (Math.floor(total / bonusInterval) + 1) * bonusInterval;
             await supabase.from("notificacoes").insert({
               user_id: indicadorId,
               type: "success",
               title: "🎯 Nova indicação confirmada!",
-              message: `Você tem ${total} indicações. Próximo mês grátis em ${nextPair}; próximo bônus de 6 meses em ${nextBonus}.`,
+              message: `Você tem ${total} indicações. Próxima recompensa em ${nextPair}; próximo bônus de ${bonusMonths} meses em ${nextBonus}.`,
             });
           }
         }

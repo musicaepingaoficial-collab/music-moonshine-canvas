@@ -4,6 +4,33 @@ import { useAuth } from "./useUser";
 import type { Afiliado } from "@/types/database";
 import { toast } from "sonner";
 
+export interface AffiliateProgramSettings {
+  id: number;
+  enabled: boolean;
+  referrals_per_reward: number;
+  months_per_reward: number;
+  bonus_interval: number;
+  bonus_months: number;
+  require_approved_payment: boolean;
+  commission_enabled: boolean;
+  default_commission_percent: number;
+  offer_text: string;
+}
+
+export function useAffiliateProgramSettings() {
+  return useQuery<AffiliateProgramSettings | null>({
+    queryKey: ["affiliate-program-settings"],
+    queryFn: async () => {
+      const { data, error } = await (supabase.from("affiliate_program_settings" as any) as any)
+        .select("*")
+        .eq("id", 1)
+        .maybeSingle();
+      if (error) throw error;
+      return data as AffiliateProgramSettings | null;
+    },
+  });
+}
+
 export function useAfiliado() {
   const { user } = useAuth();
 

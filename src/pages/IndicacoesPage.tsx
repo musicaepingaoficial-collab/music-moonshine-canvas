@@ -3,7 +3,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { Gift, Copy, Check, Share2, Crown, Users } from "lucide-react";
-import { useAfiliado, useIndicacoes, useGenerateAffiliateLink } from "@/hooks/useAfiliados";
+import { useAfiliado, useIndicacoes, useGenerateAffiliateLink, useAffiliateProgramSettings } from "@/hooks/useAfiliados";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { calculateAffiliateRewardMonths, nextAffiliateBonusAt } from "@/lib/affiliateRewards";
@@ -12,6 +12,7 @@ const IndicacoesPage = () => {
   const { data: afiliado, isLoading } = useAfiliado();
   const { data: indicacoes } = useIndicacoes();
   const generate = useGenerateAffiliateLink();
+  const { data: program } = useAffiliateProgramSettings();
   const [copied, setCopied] = useState(false);
 
   const list = (indicacoes ?? []) as Array<{ 
@@ -22,10 +23,17 @@ const IndicacoesPage = () => {
   }>;
   const rewarded = list.filter((i) => i.status === "rewarded").length;
   const pending = list.filter((i) => i.status === "pending").length;
-  const earnedMonths = calculateAffiliateRewardMonths(rewarded);
-  const nextBonus = nextAffiliateBonusAt(rewarded);
-  const currentBlockStart = nextBonus - 10;
-  const progress = Math.min(100, ((rewarded - currentBlockStart) / 10) * 100);
+  const bonusInterval = program?.bonus_interval ?? 10;
+  const bonusMonths = program?.bonus_months ?? 6;
+  const earnedMonths = calculateAffiliateRewardMonths(rewarded, {
+    referralsPerReward: program?.referrals_per_reward,
+    monthsPerReward: program?.months_per_reward,
+    bonusInterval,
+    bonusMonths,
+  });
+  const nextBonus = nextAffiliateBonusAt(rewarded, bonusInterval);
+  const currentBlockStart = nextBonus - bonusInterval;
+  const progress = Math.min(100, ((rewarded - currentBlockStart) / bonusInterval) * 100);
 
   const link = useMemo(() => {
     if (!afiliado?.code) return "";
@@ -50,7 +58,7 @@ const IndicacoesPage = () => {
     <div className="space-y-6">
       <Banner
         title="Indique e ganhe"
-        subtitle="A cada 2 assinantes você ganha 1 mês. A cada 10, recebe mais 6 meses de bônus."
+        subtitle={program?.offer_text || "A cada 2 assinantes você ganha 1 mês. A cada 10, recebe mais 6 meses de bônus."}
       />
 
       {/* Cards de status */}
@@ -93,7 +101,7 @@ const IndicacoesPage = () => {
       {/* Progresso */}
       <Card className="p-5">
         <div className="flex items-center justify-between">
-          <h3 className="font-semibold">Próximo bônus de 6 meses</h3>
+          <h3 className="font-semibold">Próximo bônus de {bonusMonths} meses</h3>
           <span className="text-sm font-semibold tabular-nums">{rewarded}/{nextBonus}</span>
         </div>
         <div className="mt-3 h-3 overflow-hidden rounded-full bg-muted">

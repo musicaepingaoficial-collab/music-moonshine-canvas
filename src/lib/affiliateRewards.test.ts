@@ -13,4 +13,14 @@ describe("recompensa cumulativa de indicações", () => {
     expect(nextAffiliateBonusAt(10)).toBe(20);
     expect(nextAffiliateBonusAt(20)).toBe(30);
   });
+
+  it("respeita uma regra personalizada pelo Super Admin", () => {
+    expect(calculateAffiliateRewardMonths(12, {
+      referralsPerReward: 3,
+      monthsPerReward: 2,
+      bonusInterval: 6,
+      bonusMonths: 4,
+    })).toBe(16);
+    expect(nextAffiliateBonusAt(12, 6)).toBe(18);
+  });
 });

@@ -36,6 +36,16 @@ serve(async (req) => {
 
     const body = await req.json();
     const { action } = body;
+    const { data: settings } = await supabase
+      .from("affiliate_program_settings")
+      .select("enabled, default_commission_percent")
+      .eq("id", 1)
+      .maybeSingle();
+    if (!settings?.enabled) {
+      return new Response(JSON.stringify({ error: "Programa de indicações temporariamente pausado" }), {
+        status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
 
     if (action === "generate-link") {
       // Check if already has affiliate link
@@ -57,7 +67,7 @@ serve(async (req) => {
 
       const { data: affiliate, error: insertError } = await supabase
         .from("afiliados")
-        .insert({ user_id: user.id, code, commission_percent: 10 })
+        .insert({ user_id: user.id, code, commission_percent: Number(settings.default_commission_percent ?? 10) })
         .select()
         .single();
 
@@ -89,6 +99,12 @@ serve(async (req) => {
         return new Response(JSON.stringify({ error: "Código inválido" }), {
           status: 400,
           headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+
+      if (!affiliate.active) {
+        return new Response(JSON.stringify({ error: "Este link de indicação está suspenso" }), {
+          status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" },
         });
       }
 

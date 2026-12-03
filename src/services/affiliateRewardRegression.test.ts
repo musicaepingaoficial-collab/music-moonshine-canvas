@@ -14,12 +14,14 @@ describe("programa de indicações", () => {
 
   it("concede meses cumulativos e bônus a cada dez conversões", () => {
     expect(webhook).toContain("reward_months_granted");
-    expect(webhook).toContain("Math.floor(total / 2) + Math.floor(total / 10) * 6");
+    expect(webhook).toContain('from("affiliate_program_settings")');
+    expect(webhook).toContain("Math.floor(total / programSettings.referrals_per_reward)");
+    expect(webhook).toContain("Math.floor(total / programSettings.bonus_interval)");
     expect(webhook).toContain("setMonth");
     expect(webhook).not.toContain('plan: "vitalicio"');
     expect(page).toContain("6 meses de bônus");
     expect(page).not.toContain("acesso vitalício");
-    expect(banner).toContain("bônus de 6 meses");
+    expect(banner).toContain("bônus de ${bonusMonths} meses");
     expect(banner).not.toContain("acesso vitalício");
   });
 });
