@@ -1,0 +1,1 @@
+import{j as d}from"./tanstack-RM-2MOOo.js";const a=({text:r,bgColor:e,textColor:o,className:t=""})=>!r||!r.trim()?null:d.jsx("div",{className:`absolute top-0 left-0 z-10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide shadow-md rounded-br-sm rounded-tl-md max-w-[90%] truncate ${t}`,style:{background:e||"#e11d48",color:o||"#ffffff"},children:r});export{a as R};
