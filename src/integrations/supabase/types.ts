@@ -1770,6 +1770,10 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      heartbeat_checkout_presence: {
+        Args: { p_session_id: string; p_token?: string }
+        Returns: Json
+      }
       admin_afiliado_detail: {
         Args: { _afiliado_id: string }
         Returns: {

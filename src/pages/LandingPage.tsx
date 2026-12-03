@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { Link, Navigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { motion } from "framer-motion";
@@ -68,19 +68,19 @@ const FEATURES = [
   { icon: Smartphone, title: "Funciona no celular", desc: "Sem instalar app. Acesse de qualquer lugar, no celular ou PC." },
   { icon: Music2, title: "Áudio de qualidade", desc: "Faixas limpas, profissionais, com capinha em todas as músicas." },
   { icon: Library, title: "Packs completos", desc: "Discografias, coletâneas e packs prontos para o seu evento." },
-  { icon: Zap, title: "Acesso imediato", desc: "Pagou, recebeu o login. Comece a baixar em segundos." },
+  { icon: Zap, title: "Acesso após a confirmação", desc: "Após o pagamento ser confirmado, crie sua senha e entre no painel." },
 ];
 
 const FAQ = [
   { q: "Posso ouvir as músicas antes de baixar?", a: "Sim. O painel tem player integrado — você dá play e escuta a faixa completa antes de decidir baixar." },
   { q: "Funciona no celular?", a: "Funciona perfeitamente. O sistema é 100% online e responsivo. Você acessa pelo navegador do celular sem precisar instalar nada." },
-  { q: "Como recebo o acesso?", a: "Após a confirmação do pagamento (instantânea no PIX e cartão), você recebe login e senha por e-mail e já pode entrar no painel." },
+  { q: "Como recebo o acesso?", a: "Após a confirmação do pagamento, você cria sua senha e acessa o painel com seu e-mail. A confirmação depende da forma de pagamento escolhida." },
   { q: "Quais planos estão disponíveis?", a: "Você escolhe entre o plano mensal, com 30 dias de acesso, e o anual, com 1 ano de acesso." },
   { q: "Qual é a qualidade das músicas?", a: "Faixas em MP3, sem vinhetas, com capinha e organizadas por estilo." },
   { q: "Posso baixar packs completos?", a: "Sim. Você pode baixar faixa por faixa ou o pack inteiro com 1 clique." },
-  { q: "Tenho garantia?", a: "Sim, 7 dias de garantia incondicional. Se não gostar, devolvemos 100% do seu dinheiro sem perguntas." },
+  { q: "Tenho garantia?", a: "Você tem 7 dias corridos da compra para solicitar cancelamento pelo atendimento e receber a devolução do valor pago, conforme o direito de arrependimento." },
   { q: "Posso passar pra um pendrive?", a: "Claro. Depois de baixar, é só copiar para o pendrive normalmente." },
-  { q: "Quais formas de pagamento?", a: "PIX, cartão de crédito (com parcelamento) e boleto, em ambiente 100% seguro." },
+  { q: "Quais formas de pagamento?", a: "PIX e cartão de crédito pelo Mercado Pago. As opções de parcelamento e os juros são exibidos antes de pagar." },
 ];
 
 type SalesRepertorio = {
@@ -104,6 +104,7 @@ const fadeUp = {
 
 export default function LandingPage() {
   const { user, loading } = useAuth();
+  const checkoutFromUrlHandled = useRef(false);
   const [scrolled, setScrolled] = useState(false);
   const [checkoutPlan, setCheckoutPlan] = useState<{ slug: string; name: string; price: number } | null>(null);
   const { data: siteSettings } = useSiteSettings();
@@ -133,15 +134,16 @@ export default function LandingPage() {
   const isDirectVideo = embedUrl && (embedUrl.endsWith(".mp4") || embedUrl.endsWith(".webm") || embedUrl.includes("supabase"));
 
 
-  const { data: planos } = useQuery<SalesPlan[]>({
+  const { data: planos, isLoading: loadingPlanos, isError: plansError, refetch: refetchPlanos } = useQuery<SalesPlan[]>({
     queryKey: ["public-planos"],
     queryFn: async () => {
-      const { data } = await supabase
+      const { data, error } = await supabase
         .from("planos")
         .select("*")
         .eq("active", true)
         .in("slug", ["mensal", "anual"])
         .order("price", { ascending: true });
+      if (error) throw error;
       return data ?? [];
     },
   });
@@ -181,12 +183,13 @@ export default function LandingPage() {
   // Auto-abre checkout quando a URL traz ?checkout=<slug> (ex: /?checkout=mensal)
   useEffect(() => {
     if (!planos || planos.length === 0) return;
-    if (checkoutPlan) return;
+    if (checkoutPlan || checkoutFromUrlHandled.current) return;
     const params = new URLSearchParams(window.location.search);
     const slug = params.get("checkout");
     if (!slug) return;
     const found = planos.find((p) => p.slug === slug);
     if (found) {
+      checkoutFromUrlHandled.current = true;
       setCheckoutPlan({ slug: found.slug, name: found.name, price: Number(found.price) });
     }
   }, [planos, checkoutPlan]);
@@ -313,7 +316,7 @@ export default function LandingPage() {
               onClick={scrollToPrices}
               className="bg-gradient-cta hover:opacity-90 text-primary-foreground shadow-glow font-semibold"
             >
-              Acessar agora
+              Ver planos
             </Button>
           </div>
         </div>
@@ -364,12 +367,12 @@ export default function LandingPage() {
                   className="bg-gradient-cta hover:opacity-95 text-primary-foreground text-base h-14 px-8 font-bold shadow-glow animate-glow-pulse rounded-xl"
                 >
                   <Play className="mr-2 h-5 w-5 fill-current" />
-                  QUERO ACESSAR AGORA
+                  Ver planos e preços
                 </Button>
               </div>
 
               <div className="mt-6 flex flex-wrap items-center justify-center lg:justify-start gap-x-5 gap-y-2 text-xs sm:text-sm text-muted-foreground">
-                <div className="flex items-center gap-1.5"><Check className="h-4 w-4 text-primary" />Acesso imediato</div>
+                <div className="flex items-center gap-1.5"><Check className="h-4 w-4 text-primary" />Acesso após confirmação</div>
                 <div className="flex items-center gap-1.5"><Check className="h-4 w-4 text-primary" />7 dias de garantia</div>
                 <div className="flex items-center gap-1.5"><Check className="h-4 w-4 text-primary" />Alta qualidade</div>
                 <div className="flex items-center gap-1.5"><Check className="h-4 w-4 text-primary" />Download 1 clique</div>
@@ -701,7 +704,7 @@ export default function LandingPage() {
 
 
       {/* PLANS */}
-      <section id="planos" className="py-20 sm:py-28 border-t border-border/40 relative">
+      <section id="planos" className="scroll-mt-20 py-20 sm:py-28 border-t border-border/40 relative">
         <div className="absolute inset-0 -z-10 bg-gradient-to-b from-primary/15 via-background to-background" />
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <motion.div {...fadeUp} className="text-center max-w-2xl mx-auto mb-14">
@@ -716,6 +719,13 @@ export default function LandingPage() {
             </p>
           </motion.div>
 
+          {loadingPlanos && <p role="status" className="text-center text-muted-foreground">Carregando planos e preços…</p>}
+          {(plansError || (!loadingPlanos && visiblePlanos.length === 0)) && (
+            <div role="alert" className="text-center space-y-3">
+              <p>Não foi possível carregar os planos. Tente novamente.</p>
+              <Button variant="outline" onClick={() => void refetchPlanos()}>Carregar planos</Button>
+            </div>
+          )}
           <div className="grid sm:grid-cols-2 gap-6 max-w-4xl mx-auto items-stretch">
             {visiblePlanos.map((p, idx) => {
               const isAnual = p.slug === "anual";
@@ -756,6 +766,7 @@ export default function LandingPage() {
                       {isAnual && (
                         <div className="mt-1 text-xs font-semibold text-primary">
                           Equivale a R$ {(Number(p.price) / 12).toFixed(2).replace(".", ",")} por mês
+                          <span className="block mt-1 font-normal text-muted-foreground">Total de R$ {Number(p.price).toFixed(2).replace(".", ",")} pelo ano. Parcelamento e juros no checkout.</span>
                         </div>
                       )}
                     </div>
@@ -790,7 +801,7 @@ export default function LandingPage() {
                           : "h-12 bg-primary/15 text-primary hover:bg-primary hover:text-primary-foreground border border-primary/40"
                       }`}
                     >
-                      QUERO ACESSAR AGORA
+                      Escolher plano {isAnual ? "anual" : "mensal"}
                     </Button>
                     <p className="mt-3 text-center text-[11px] text-muted-foreground">
                       Pagamento seguro. Acesso após a confirmação.
@@ -864,7 +875,7 @@ export default function LandingPage() {
           <motion.div {...fadeUp}>
             <div className="inline-flex items-center gap-2 rounded-full border border-primary/40 bg-primary/10 px-4 py-1.5 text-[11px] sm:text-xs font-semibold tracking-wider uppercase text-primary mb-6">
               <Award className="h-3.5 w-3.5" />
-              Acesso liberado em segundos
+              Escolha seu plano de acesso
             </div>
             <h2 className="text-3xl sm:text-5xl lg:text-6xl font-black tracking-tight leading-[1.05]">
               Pronto para organizar seu repertório e{" "}
@@ -894,8 +905,8 @@ export default function LandingPage() {
             </div>
             <div className="mt-6 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-xs text-muted-foreground">
               <div className="flex items-center gap-1.5"><Shield className="h-3.5 w-3.5 text-primary" />7 dias de garantia</div>
-              <div className="flex items-center gap-1.5"><Zap className="h-3.5 w-3.5 text-primary" />Acesso imediato</div>
-              <div className="flex items-center gap-1.5"><Check className="h-3.5 w-3.5 text-primary" />Pagamento 100% seguro</div>
+              <div className="flex items-center gap-1.5"><Zap className="h-3.5 w-3.5 text-primary" />Acesso após confirmação</div>
+              <div className="flex items-center gap-1.5"><Check className="h-3.5 w-3.5 text-primary" />PIX ou cartão</div>
             </div>
           </motion.div>
         </div>
@@ -939,7 +950,7 @@ export default function LandingPage() {
       )}
 
       {checkoutPlan && (
-        <Suspense fallback={null}>
+        <Suspense fallback={<div role="status" className="fixed inset-0 z-50 flex items-center justify-center bg-background/90">Carregando checkout…</div>}>
           <PublicCheckoutDialog
             open={!!checkoutPlan}
             onOpenChange={(o) => !o && setCheckoutPlan(null)}

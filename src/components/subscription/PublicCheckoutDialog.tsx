@@ -5,10 +5,9 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
-  Loader2, ArrowRight, Eye, EyeOff, ArrowLeft,
+  Loader2, Eye, EyeOff, ArrowLeft,
   CreditCard, QrCode, Copy, ExternalLink, CheckCircle2, Clock, Lock,
 } from "lucide-react";
-import { CheckoutUrgencyBar } from "@/components/subscription/CheckoutUrgencyBar";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { Link, useNavigate } from "react-router-dom";
@@ -21,8 +20,8 @@ import {
   type PaymentResponse,
 } from "@/services/paymentService";
 import { trackEvent } from "@/lib/pixels";
-import { PixCountdown } from "@/components/subscription/PixCountdown";
 import { loadMercadoPagoSdk } from "@/lib/mercadoPagoLoader";
+import { CheckoutPresence } from "@/components/subscription/CheckoutPresence";
 
 interface Props {
   open: boolean;
@@ -38,6 +37,8 @@ export function PublicCheckoutDialog({ open, onOpenChange, plan }: Props) {
   const [step, setStep] = useState<Step>("form");
   const [submitting, setSubmitting] = useState(false);
   const [showPwd, setShowPwd] = useState(false);
+  const [formError, setFormError] = useState("");
+  const checkoutTracked = useRef(false);
 
   // Etapa 1
   const [name, setName] = useState("");
@@ -60,7 +61,8 @@ export function PublicCheckoutDialog({ open, onOpenChange, plan }: Props) {
   const [confirmPassword, setConfirmPassword] = useState("");
 
   const reset = () => {
-    setStep("form"); setSubmitting(false);
+    setStep("form"); setSubmitting(false); setFormError("");
+    checkoutTracked.current = false;
     setName(""); setCpf(""); setWhatsapp(""); setEmail("");
     setAcceptedTerms(false); setPayMethod("pix"); setPixData(null);
     setPendingId(null); setClaimToken(null); setPassword(""); setConfirmPassword("");
@@ -75,12 +77,26 @@ export function PublicCheckoutDialog({ open, onOpenChange, plan }: Props) {
   const handleSubmitForm = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!plan) return;
+    if (submitting) return;
+    setFormError("");
     const trimmedName = name.trim().replace(/\s+/g, " ");
-    if (!splitFullName(trimmedName)) return toast.error("Informe seu nome completo (nome e sobrenome).");
-    if (!isValidCpf(cpf)) return toast.error("CPF inválido.");
-    if (onlyDigits(whatsapp).length < 10) return toast.error("WhatsApp inválido.");
-    if (!/^\S+@\S+\.\S+$/.test(email)) return toast.error("E-mail inválido.");
-    if (!acceptedTerms) return toast.error("Aceite os Termos para continuar.");
+    const normalizedEmail = email.trim();
+    const invalid = !splitFullName(trimmedName)
+      ? { id: "pc-name", message: "Informe seu nome completo (nome e sobrenome)." }
+      : !isValidCpf(cpf)
+      ? { id: "pc-cpf", message: "Confira o CPF informado." }
+      : !/^\d{10,11}$/.test(onlyDigits(whatsapp))
+      ? { id: "pc-wa", message: "Informe seu WhatsApp com DDD." }
+      : !/^\S+@\S+\.\S+$/.test(normalizedEmail)
+      ? { id: "pc-email", message: "Confira seu e-mail para receber o acesso." }
+      : !acceptedTerms
+      ? { id: "pc-terms", message: "Aceite os Termos para continuar." }
+      : null;
+    if (invalid) {
+      setFormError(invalid.message);
+      document.getElementById(invalid.id)?.focus();
+      return;
+    }
 
     setSubmitting(true);
     try {
@@ -91,10 +107,15 @@ export function PublicCheckoutDialog({ open, onOpenChange, plan }: Props) {
         return;
       }
       setStep("payment");
-      trackEvent("initiate_checkout", {
-        value: plan.price, currency: "BRL",
-        content_ids: [plan.slug], content_name: plan.name,
-      });
+      if (!checkoutTracked.current) {
+        trackEvent("initiate_checkout", {
+          value: plan.price, currency: "BRL",
+          content_ids: [plan.slug], content_name: plan.name,
+        });
+        checkoutTracked.current = true;
+      }
+    } catch {
+      setFormError("Não foi possível verificar seu e-mail. Tente novamente.");
     } finally {
       setSubmitting(false);
     }
@@ -353,45 +374,56 @@ export function PublicCheckoutDialog({ open, onOpenChange, plan }: Props) {
 
   return (
     <Dialog open={open} onOpenChange={handleClose}>
-      <DialogContent className="sm:max-w-md">
-        <CheckoutUrgencyBar planSlug={plan.slug} />
+      <DialogContent className="sm:max-w-md max-h-[90dvh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>{titles[step]}</DialogTitle>
           <DialogDescription>
-            Plano {plan.name} — R$ {plan.price.toFixed(2).replace(".", ",")}
+            {step === "form" ? "1. Dados → 2. Pagamento → 3. Criar senha" : "Conclua seu acesso ao painel"}
           </DialogDescription>
         </DialogHeader>
+        <section aria-label="Resumo do pedido" className="rounded-lg border border-border bg-secondary/50 p-3 text-sm">
+          <div className="flex justify-between gap-3">
+            <span className="font-semibold">Plano {plan.name}</span>
+            <span className="shrink-0 font-bold">R$ {plan.price.toFixed(2).replace(".", ",")}</span>
+          </div>
+          <p className="mt-1 text-muted-foreground">{plan.slug === "anual" ? "1 ano de acesso" : "30 dias de acesso"} · Valor total do plano</p>
+          <p className="mt-2 text-xs text-muted-foreground">7 dias corridos para solicitar cancelamento e devolução pelo atendimento.</p>
+        </section>
+        <CheckoutPresence active={open && step !== "set-password"} />
 
 
 
         {/* ---------- ETAPA 1 ---------- */}
         {step === "form" && (
-          <form onSubmit={handleSubmitForm} className="space-y-3">
+          <form onSubmit={handleSubmitForm} className="space-y-3" noValidate aria-busy={submitting}>
+            <p className="text-xs text-muted-foreground">Já tem conta? <Link to={`/login?redirect=/planos?plano=${plan.slug}`} className="text-primary underline">Entre para continuar</Link>.</p>
+            {formError && <p id="pc-error" role="alert" className="rounded-md bg-destructive/10 p-3 text-sm text-destructive">{formError}</p>}
             <div className="space-y-1.5">
               <Label htmlFor="pc-name">Nome completo</Label>
-              <Input id="pc-name" value={name} onChange={(e) => setName(e.target.value)}
+              <Input id="pc-name" name="name" autoComplete="name" className="text-base" value={name} onChange={(e) => setName(e.target.value)}
                 placeholder="Nome e sobrenome" required />
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="pc-cpf">CPF</Label>
-              <Input id="pc-cpf" inputMode="numeric" value={cpf}
+              <Input id="pc-cpf" name="cpf" inputMode="numeric" aria-describedby="pc-cpf-help" className="text-base" value={cpf}
                 onChange={(e) => setCpf(formatCpf(e.target.value))}
                 placeholder="000.000.000-00" required />
-              <p className="text-[10px] text-muted-foreground mt-1">
-                O CPF é necessário para a emissão da nota fiscal e segurança do seu pagamento.
+              <p id="pc-cpf-help" className="text-xs text-muted-foreground mt-1">
+                O CPF é necessário para processar seu pagamento.
               </p>
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="pc-wa">WhatsApp</Label>
-              <Input id="pc-wa" type="tel" value={whatsapp}
+              <Input id="pc-wa" name="tel" autoComplete="tel-national" inputMode="tel" className="text-base" type="tel" value={whatsapp}
                 onChange={(e) => setWhatsapp(formatWhatsApp(e.target.value))}
                 placeholder="(11) 99999-9999" required />
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="pc-email">E-mail</Label>
-              <Input id="pc-email" type="email" value={email}
+              <Input id="pc-email" name="email" autoComplete="email" autoCapitalize="none" spellCheck={false} aria-describedby="pc-email-help" className="text-base" type="email" value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="seu@email.com" required />
+              <p id="pc-email-help" className="text-xs text-muted-foreground">Use um e-mail que você acessa. Ele será seu login.</p>
             </div>
 
             <div className="flex items-start gap-2 pt-1">
@@ -406,10 +438,10 @@ export function PublicCheckoutDialog({ open, onOpenChange, plan }: Props) {
             </div>
 
             <Button type="submit" disabled={submitting || !acceptedTerms} className="w-full gap-2 mt-2 h-12 text-base font-bold bg-green-600 hover:bg-green-700 text-white">
-              {submitting ? <Loader2 className="h-5 w-5 animate-spin" /> : (<><Lock className="h-4 w-4" /> Garantir Meu Acesso Agora</>)}
+              {submitting ? <Loader2 className="h-5 w-5 animate-spin" /> : (<><Lock className="h-4 w-4" /> Continuar para pagamento</>)}
             </Button>
             <p className="text-center text-xs text-muted-foreground">
-              🔥 Mais de 14 pessoas estão finalizando a compra agora. Aja rápido!
+              Você escolherá PIX ou cartão na próxima etapa.
             </p>
             <p className="text-center text-[11px] text-muted-foreground">
               A senha será criada após o pagamento ser confirmado.
@@ -422,7 +454,7 @@ export function PublicCheckoutDialog({ open, onOpenChange, plan }: Props) {
         {step === "payment" && (
           <div className="space-y-4">
             <div className="flex items-center gap-2">
-              <Button variant="ghost" size="icon" onClick={() => setStep("form")} className="h-8 w-8">
+              <Button variant="ghost" size="icon" onClick={() => setStep("form")} disabled={submitting} aria-label="Voltar aos dados" className="h-11 w-11">
                 <ArrowLeft className="h-4 w-4" />
               </Button>
               <p className="text-sm text-muted-foreground">Escolha como pagar</p>
@@ -430,11 +462,11 @@ export function PublicCheckoutDialog({ open, onOpenChange, plan }: Props) {
 
             <div className="grid grid-cols-2 gap-2">
               <Button variant={payMethod === "pix" ? "default" : "outline"}
-                onClick={() => setPayMethod("pix")} className="gap-2">
+                onClick={() => setPayMethod("pix")} disabled={submitting} aria-pressed={payMethod === "pix"} className="gap-2 h-11">
                 <QrCode className="h-4 w-4" /> PIX
               </Button>
               <Button variant={payMethod === "card" ? "default" : "outline"}
-                onClick={() => setPayMethod("card")} className="gap-2">
+                onClick={() => setPayMethod("card")} disabled={submitting} aria-pressed={payMethod === "card"} className="gap-2 h-11">
                 <CreditCard className="h-4 w-4" /> Cartão
               </Button>
             </div>
@@ -452,15 +484,15 @@ export function PublicCheckoutDialog({ open, onOpenChange, plan }: Props) {
                   <div id="mp-expiration-date" className="h-10 rounded-md border border-border bg-secondary px-3" />
                   <div id="mp-security-code" className="h-10 rounded-md border border-border bg-secondary px-3" />
                 </div>
-                <input id="mp-cardholder-name" className="h-10 w-full rounded-md border border-border bg-secondary px-3 text-sm" placeholder="Nome no cartão" />
-                <input id="mp-cardholder-email" type="email" className="h-10 w-full rounded-md border border-border bg-secondary px-3 text-sm" placeholder="E-mail" />
+                <input id="mp-cardholder-name" aria-label="Nome no cartão" className="h-10 w-full rounded-md border border-border bg-secondary px-3 text-sm" placeholder="Nome no cartão" />
+                <input id="mp-cardholder-email" aria-label="E-mail do titular" type="email" className="h-10 w-full rounded-md border border-border bg-secondary px-3 text-sm" placeholder="E-mail" />
                 <div className="grid grid-cols-2 gap-2">
-                  <select id="mp-identification-type" className="h-10 rounded-md border border-border bg-secondary px-3 text-sm" />
-                  <input id="mp-identification-number" className="h-10 rounded-md border border-border bg-secondary px-3 text-sm" placeholder="CPF" />
+                  <select id="mp-identification-type" aria-label="Tipo de documento" className="h-10 rounded-md border border-border bg-secondary px-3 text-sm" />
+                  <input id="mp-identification-number" aria-label="CPF do titular" className="h-10 rounded-md border border-border bg-secondary px-3 text-sm" placeholder="CPF" />
                 </div>
                 <select id="mp-issuer" className="hidden" />
                 <div className="space-y-1">
-                  <select id="mp-installments" className="h-10 w-full rounded-md border border-border bg-secondary px-3 text-sm" />
+                  <select id="mp-installments" aria-label="Parcelas" className="h-10 w-full rounded-md border border-border bg-secondary px-3 text-sm" />
                   <p className="text-[10px] text-amber-500 font-medium px-1">
                     * Parcelamento em até 12x com juros para o cliente.
                   </p>
@@ -480,7 +512,7 @@ export function PublicCheckoutDialog({ open, onOpenChange, plan }: Props) {
               <div className="flex items-center gap-2 text-sm font-medium">
                 <Clock className="h-4 w-4 text-primary animate-pulse" /> Aguardando pagamento via PIX
               </div>
-              <PixCountdown />
+              <p className="text-xs text-muted-foreground">No celular, copie o código abaixo e pague no app do seu banco. Depois, volte a esta tela.</p>
 
               {pixData.qrCodeBase64 && (
                 <div className="flex items-center justify-center">
@@ -491,10 +523,10 @@ export function PublicCheckoutDialog({ open, onOpenChange, plan }: Props) {
               )}
               {pixData.qrCode && (
                 <div className="space-y-2">
-                  <Label className="text-xs">Código copia e cola</Label>
+                  <Label htmlFor="pc-pix-code" className="text-xs">Código copia e cola</Label>
                   <div className="flex items-center gap-2">
-                    <input readOnly value={pixData.qrCode}
-                      className="flex-1 rounded-md border border-border bg-secondary px-3 py-2 text-xs" />
+                    <input id="pc-pix-code" readOnly value={pixData.qrCode}
+                      className="min-w-0 flex-1 rounded-md border border-border bg-secondary px-3 py-2 text-xs" />
                     <Button variant="outline" size="sm" onClick={handleCopyPix} className="gap-1">
                       <Copy className="h-3.5 w-3.5" /> Copiar
                     </Button>
@@ -531,10 +563,10 @@ export function PublicCheckoutDialog({ open, onOpenChange, plan }: Props) {
               <Label htmlFor="set-pwd">Senha</Label>
               <div className="relative">
                 <Input id="set-pwd" type={showPwd ? "text" : "password"}
-                  value={password} onChange={(e) => setPassword(e.target.value)}
+                  autoComplete="new-password" className="pr-12 text-base" value={password} onChange={(e) => setPassword(e.target.value)}
                   placeholder="Mínimo 8 caracteres, com letra e número" minLength={8} required />
                 <button type="button" onClick={() => setShowPwd(!showPwd)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground" tabIndex={-1}>
+                  aria-label={showPwd ? "Ocultar senha" : "Mostrar senha"} aria-pressed={showPwd} className="absolute right-0 top-0 flex h-10 w-11 items-center justify-center text-muted-foreground">
                   {showPwd ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                 </button>
               </div>
@@ -542,7 +574,7 @@ export function PublicCheckoutDialog({ open, onOpenChange, plan }: Props) {
             <div className="space-y-1.5">
               <Label htmlFor="set-pwd2">Confirmar senha</Label>
               <Input id="set-pwd2" type={showPwd ? "text" : "password"}
-                value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)}
+                autoComplete="new-password" className="text-base" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)}
                 minLength={8} required />
             </div>
             <Button type="submit" disabled={submitting} className="w-full gap-2">
