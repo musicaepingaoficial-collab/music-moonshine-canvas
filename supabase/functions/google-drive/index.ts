@@ -7,6 +7,16 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
 
+async function sha256(value: string): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+function randomToken(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(32));
+  return base64url(bytes);
+}
+
 async function importPrivateKey(pem: string): Promise<CryptoKey> {
   const pemContents = pem
     .replace(/-----BEGIN PRIVATE KEY-----/, "")
@@ -54,6 +64,75 @@ serve(async (req) => {
       Deno.env.get("SUPABASE_URL")!,
       Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!
     );
+
+    if (req.method === "GET" || req.method === "HEAD") {
+      const rawToken = new URL(req.url).searchParams.get("token");
+      if (!rawToken) {
+        return new Response(JSON.stringify({ error: "Token de áudio ausente" }), {
+          status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+
+      const { data: streamToken } = await supabase
+        .from("audio_stream_tokens")
+        .select("user_id, file_id, expires_at")
+        .eq("token_hash", await sha256(rawToken))
+        .gt("expires_at", new Date().toISOString())
+        .maybeSingle();
+      if (!streamToken) {
+        return new Response(JSON.stringify({ error: "Link de áudio inválido ou expirado" }), {
+          status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+
+      const { data: activeSub } = await supabase
+        .from("assinaturas")
+        .select("id")
+        .eq("user_id", streamToken.user_id)
+        .eq("status", "active")
+        .neq("plan", "trial")
+        .or(`expires_at.is.null,expires_at.gt.${new Date().toISOString()}`)
+        .limit(1)
+        .maybeSingle();
+      if (!activeSub) {
+        return new Response(JSON.stringify({ error: "Assinatura ativa necessária" }), {
+          status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+
+      const serviceAccountKey = Deno.env.get("GOOGLE_SERVICE_ACCOUNT_KEY");
+      if (!serviceAccountKey) throw new Error("Google Drive não configurado");
+      const accessToken = await getAccessToken(JSON.parse(serviceAccountKey));
+      const range = req.headers.get("range");
+      const driveHeaders: Record<string, string> = { Authorization: `Bearer ${accessToken}` };
+      if (range) driveHeaders.Range = range;
+      const driveRes = await fetch(
+        `https://www.googleapis.com/drive/v3/files/${streamToken.file_id}?alt=media`,
+        { method: req.method, headers: driveHeaders },
+      );
+      if (!driveRes.ok && driveRes.status !== 206) {
+        console.error("Drive range stream error:", driveRes.status);
+        return new Response(JSON.stringify({ error: "Falha ao obter arquivo" }), {
+          status: driveRes.status === 416 ? 416 : 502,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+
+      const headers: Record<string, string> = {
+        ...corsHeaders,
+        "Content-Type": driveRes.headers.get("content-type") || "audio/mpeg",
+        "Accept-Ranges": "bytes",
+        "Cache-Control": "private, no-store",
+      };
+      const contentRange = driveRes.headers.get("content-range");
+      const contentLength = driveRes.headers.get("content-length");
+      if (contentRange) headers["Content-Range"] = contentRange;
+      if (contentLength) headers["Content-Length"] = contentLength;
+      return new Response(req.method === "HEAD" ? null : driveRes.body, {
+        status: driveRes.status,
+        headers,
+      });
+    }
 
     const body = await req.json();
     const { action } = body;
@@ -162,12 +241,32 @@ serve(async (req) => {
 
     if (action === "stream-url") {
       const { fileId } = body;
-      // Return the edge function URL that streams the audio
+      if (!fileId) {
+        return new Response(JSON.stringify({ error: "fileId obrigatório" }), {
+          status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+      const { data: catalogTrack } = await supabase
+        .from("musicas")
+        .select("id")
+        .eq("file_url", fileId)
+        .maybeSingle();
+      if (!catalogTrack) {
+        return new Response(JSON.stringify({ error: "Arquivo não encontrado no catálogo" }), {
+          status: 404, headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+      const streamToken = randomToken();
+      const { error: insertError } = await supabase.from("audio_stream_tokens").insert({
+        token_hash: await sha256(streamToken),
+        user_id: user.id,
+        file_id: fileId,
+        expires_at: new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString(),
+      });
+      if (insertError) throw insertError;
       const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
       return new Response(JSON.stringify({
-        url: `${supabaseUrl}/functions/v1/google-drive`,
-        fileId,
-        action: "stream",
+        url: `${supabaseUrl}/functions/v1/google-drive?token=${encodeURIComponent(streamToken)}`,
       }), {
         status: 200,
         headers: { ...corsHeaders, "Content-Type": "application/json" },

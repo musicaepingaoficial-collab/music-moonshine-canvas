@@ -1,3 +1,5 @@
+import { isPlaybackActive } from "@/lib/playbackRuntime";
+
 const RECOVERY_FLAG = "pwa-recovery-attempted";
 const RELOAD_FLAG = "pwa-reloaded-once";
 
@@ -145,10 +147,22 @@ export function registerPwa() {
   // Quando um SW novo assume controle, recarrega automaticamente — sem prompt
   if ("serviceWorker" in navigator) {
     let reloaded = false;
+    let pendingReload = false;
+    const reloadWhenSafe = () => {
+      if (isPlaybackActive()) {
+        pendingReload = true;
+        return;
+      }
+      if (!reloaded) {
+        reloaded = true;
+        window.location.reload();
+      }
+    };
     navigator.serviceWorker.addEventListener("controllerchange", () => {
-      if (reloaded) return;
-      reloaded = true;
-      window.location.reload();
+      reloadWhenSafe();
+    });
+    window.addEventListener("player:idle", () => {
+      if (pendingReload) reloadWhenSafe();
     });
   }
 

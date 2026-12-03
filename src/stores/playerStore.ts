@@ -2,15 +2,17 @@ import { create } from "zustand";
 import type { Musica } from "@/types/database";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
+import { setPlaybackActive } from "@/lib/playbackRuntime";
 
 // Single, persistent <audio> element — reusing it across tracks preserves
 // the browser's transient user activation, so autoplay-after-ended keeps
 // working past the 2nd track on Chrome/Safari/iOS.
 let audio: HTMLAudioElement | null = null;
 let progressInterval: ReturnType<typeof setInterval> | null = null;
-let currentBlobUrl: string | null = null;
 let playToken = 0;
 let wakeLock: any = null;
+let shouldResumePlayback = false;
+const retryCountByTrack = new Map<string, number>();
 
 
 function getAudio(): HTMLAudioElement {
@@ -164,10 +166,8 @@ function destroyAudio() {
     } catch {}
     audio = null;
   }
-  if (currentBlobUrl) {
-    try { URL.revokeObjectURL(currentBlobUrl); } catch {}
-    currentBlobUrl = null;
-  }
+  shouldResumePlayback = false;
+  setPlaybackActive(false);
 }
 
 async function getStreamUrl(fileId: string): Promise<string> {
@@ -184,7 +184,7 @@ async function getStreamUrl(fileId: string): Promise<string> {
       "Content-Type": "application/json",
       apikey,
     },
-    body: JSON.stringify({ action: "stream", fileId }),
+    body: JSON.stringify({ action: "stream-url", fileId }),
   });
 
   if (!res.ok) {
@@ -195,8 +195,9 @@ async function getStreamUrl(fileId: string): Promise<string> {
     throw err;
   }
 
-  const blob = await res.blob();
-  return URL.createObjectURL(blob);
+  const data = await res.json();
+  if (!data?.url) throw new Error("Link de áudio não retornado");
+  return data.url;
 }
 
 interface PlayerState {
@@ -277,22 +278,14 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
 
     set({ currentTrack: track, isPlaying: false, progress: 0, currentTime: 0, duration: 0, isLoading: true });
 
-    // Remember the previous blob so we can revoke it AFTER the new src is set
-    const previousBlobUrl = currentBlobUrl;
-
     try {
       let src = track.file_url || "";
-      let createdBlobUrl: string | null = null;
       if (src && !src.startsWith("http") && !src.startsWith("blob")) {
         src = await getStreamUrl(src);
-        createdBlobUrl = src;
       }
 
       // Aborted by a newer play() call → discard work
       if (myToken !== playToken) {
-        if (createdBlobUrl) {
-          try { URL.revokeObjectURL(createdBlobUrl); } catch {}
-        }
         return;
       }
 
@@ -309,12 +302,6 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
       el.src = src;
       el.load();
       el.volume = muted ? 0 : volume / 100;
-      currentBlobUrl = createdBlobUrl;
-
-      // Now safe to revoke the previous blob — new src is attached
-      if (previousBlobUrl && previousBlobUrl !== createdBlobUrl) {
-        try { URL.revokeObjectURL(previousBlobUrl); } catch {}
-      }
 
       el.onloadedmetadata = () => {
         if (myToken !== playToken) return;
@@ -333,13 +320,17 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
         // Se o erro for de decodificação ou rede em background, o blob pode ter expirado.
         // Tentamos tocar novamente o que forçará um novo fetch do stream.
         const state = get();
-        if (state.currentTrack && !state.isLoading) {
+        const retries = retryCountByTrack.get(track.id) || 0;
+        if (state.currentTrack && !state.isLoading && retries < 1) {
+          retryCountByTrack.set(track.id, retries + 1);
           console.log("[Player] Tentando recuperar áudio após erro...");
           state.play(state.currentTrack);
           return;
         }
 
         set({ isPlaying: false, isLoading: false });
+        shouldResumePlayback = false;
+        setPlaybackActive(false);
         setMediaSessionPlaybackState("paused");
         releaseWakeLock();
       };
@@ -356,6 +347,9 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
       el.onplay = () => {
         if (myToken !== playToken) return;
         set({ isPlaying: true });
+        retryCountByTrack.delete(track.id);
+        shouldResumePlayback = true;
+        setPlaybackActive(true);
         setMediaSessionPlaybackState("playing");
         requestWakeLock();
       };
@@ -379,6 +373,8 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
       }
 
       set({ isPlaying: true, isLoading: false });
+      shouldResumePlayback = true;
+      setPlaybackActive(true);
       setMediaSessionPlaybackState("playing");
       updatePositionState(el);
 
@@ -401,6 +397,8 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
       if (myToken !== playToken) return;
       console.error("[Player] Play error:", err);
       set({ isPlaying: false, isLoading: false });
+      shouldResumePlayback = false;
+      setPlaybackActive(false);
       if (err?.name === "NotAllowedError") {
         toast("Toque em ▶ para continuar a reprodução");
         if (typeof window !== "undefined") {
@@ -411,6 +409,8 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
   },
 
   pause: () => {
+    shouldResumePlayback = false;
+    setPlaybackActive(false);
     audio?.pause();
     set({ isPlaying: false });
     setMediaSessionPlaybackState("paused");
@@ -434,6 +434,8 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
   resume: () => {
     if (audio) {
       audio.play().then(() => {
+        shouldResumePlayback = true;
+        setPlaybackActive(true);
         set({ isPlaying: true });
         setMediaSessionPlaybackState("playing");
       }).catch(console.error);
@@ -535,7 +537,7 @@ if (typeof document !== "undefined") {
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState !== "visible") return;
     const state = usePlayerStore.getState();
-    if (state.isPlaying && audio && audio.paused) {
+    if (shouldResumePlayback && audio && audio.paused) {
       console.log("[Player] Visibility change: retomando áudio em background...");
       audio.play().catch(err => {
         console.error("[Player] Falha ao retomar áudio:", err);

@@ -20,6 +20,8 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Calendar } from "@/components/ui/calendar";
 import { cn } from "@/lib/utils";
 import { format } from "date-fns";
+import { needsSaleEnrichment, parseSaleAmount, saleProduct } from "@/lib/adminPushEvents";
+import { useSearchParams } from "react-router-dom";
 
 type DateFilter = "today" | "yesterday" | "week" | "month" | "all" | "custom";
 const PAGE_SIZE = 10;
@@ -81,6 +83,8 @@ const AdminNotificacoesPage = () => {
   const [page, setPage] = useState(0);
   const [dateFilter, setDateFilter] = useState<DateFilter>("all");
   const [customRange, setCustomRange] = useState<{ from?: Date; to?: Date }>({});
+  const [searchParams] = useSearchParams();
+  const selectedEventId = searchParams.get("event");
 
   const loadLogs = async () => {
     setLoadingLogs(true);
@@ -91,12 +95,17 @@ const AdminNotificacoesPage = () => {
     if (from) q = q.gte("created_at", from.toISOString());
     if (to) q = q.lte("created_at", to.toISOString());
     q = q.range(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE - 1);
-    const { data: rawLogs, count } = await q;
+    const { data: rawLogs, count, error } = await q;
+    if (error) {
+      toast({ title: "Não foi possível carregar as notificações", description: error.message, variant: "destructive" });
+      setLoadingLogs(false);
+      return;
+    }
     const list = (rawLogs || []) as any[];
 
     // Enrich older logs missing buyer info by cross-referencing pending_subscriptions by time proximity (≤ 5 min)
     const needsEnrich = list.filter(
-      (l) => (!l.data || !l.data.buyer_email) && (l.event_type === "pix_generated" || l.event_type === "purchase"),
+      (l) => needsSaleEnrichment(l.data) && (l.event_type === "pix_generated" || l.event_type === "purchase"),
     );
     if (needsEnrich.length) {
       const oldest = new Date(Math.min(...needsEnrich.map((l) => +new Date(l.created_at))) - 5 * 60_000).toISOString();
@@ -111,7 +120,7 @@ const AdminNotificacoesPage = () => {
         plan_slug: p.plan, amount: Number(p.price),
       }));
       list.forEach((l) => {
-        if (l.data && l.data.buyer_email) return;
+        if (!needsSaleEnrichment(l.data)) return;
         const lt = +new Date(l.created_at);
         let best: any = null; let bestDiff = Infinity;
         for (const p of pool) {
@@ -360,7 +369,7 @@ const AdminNotificacoesPage = () => {
           ) : (
             <>
               <div className="space-y-3">
-                {logs.map((l) => <EventCard key={l.id} log={l} />)}
+                {logs.map((l) => <EventCard key={l.id} log={l} initialOpen={l.id === selectedEventId} />)}
               </div>
               <div className="flex items-center justify-between mt-4 pt-4 border-t border-border/40">
                 <span className="text-xs text-muted-foreground">
@@ -402,7 +411,8 @@ function eventBadge(kind?: string): { label: string; variant: "default" | "secon
     case "purchase_subscription":
     case "purchase_new_user":
     case "purchase_module":
-    case "purchase_pdf": return { label: "Venda aprovada", variant: "default" };
+    case "purchase_pdf":
+    case "purchase_repertoire_zip": return { label: "Venda aprovada", variant: "default" };
     case "purchase_rejected": return { label: "Recusado", variant: "destructive" };
     case "purchase_refunded": return { label: "Reembolso", variant: "destructive" };
     case "chargeback": return { label: "Chargeback", variant: "destructive" };
@@ -410,20 +420,21 @@ function eventBadge(kind?: string): { label: string; variant: "default" | "secon
   }
 }
 
-function EventCard({ log }: { log: any }) {
+function EventCard({ log, initialOpen = false }: { log: any; initialOpen?: boolean }) {
   const d = log.data || {};
   const isPix = d.kind === "pix_generated";
-  const amount = typeof d.amount === "number"
-    ? d.amount.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })
+  const numericAmount = parseSaleAmount(d.amount);
+  const amount = numericAmount !== null
+    ? numericAmount.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })
     : null;
   const badge = eventBadge(d.kind);
-  const product = d.plan_name || d.plan_slug || d.pdf_title || (d.module ? `Módulo ${d.module}` : null);
+  const product = saleProduct(d);
   const recoveryMsg = isPix && d.buyer_name
     ? `Olá ${String(d.buyer_name).split(" ")[0]}, vimos que você gerou um PIX${product ? ` do ${product}` : ""}${amount ? ` no valor de ${amount}` : ""} e ainda não foi pago. Posso te ajudar a finalizar?`
     : undefined;
   const wa = waLink(d.buyer_whatsapp, recoveryMsg);
   const sentOk = (log.sent ?? 0) > 0 && !log.error;
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(initialOpen);
 
   return (
     <div className="rounded-lg border border-border/60 p-4 space-y-3 bg-card">

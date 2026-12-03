@@ -11,11 +11,6 @@ declare const self: ServiceWorkerGlobalScope & {
 cleanupOutdatedCaches();
 precacheAndRoute(self.__WB_MANIFEST || []);
 
-// Ativa o novo SW imediatamente, sem esperar todas as abas fecharem
-self.addEventListener("install", () => {
-  self.skipWaiting();
-});
-
 // HTML navigations: NetworkFirst puro, SEM fallback para index.html precacheado.
 // Servir o HTML antigo após um deploy faz o browser pedir chunks com hashes
 // que não existem mais → tela em branco / spinner infinito.
@@ -60,7 +55,12 @@ self.addEventListener("push", (event: PushEvent) => {
   }
 
   const title = payload.title || "Música e Pinga";
-  const body = payload.body || "Toque para ver os detalhes.";
+  const saleData = payload.data || {};
+  const amount = typeof saleData.amount === "number"
+    ? saleData.amount.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })
+    : saleData.amount;
+  const product = saleData.plan_name || saleData.product_title || saleData.pdf_title || saleData.plan_slug;
+  const body = payload.body || [product, amount].filter(Boolean).join(" · ") || "Toque para ver os detalhes.";
 
   const options: any = {
     body: body,
@@ -87,8 +87,9 @@ self.addEventListener("notificationclick", (event: NotificationEvent) => {
   event.waitUntil(
     (async () => {
       const all = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
-      const existing = all.find((c) => c.url.includes(url));
+      const existing = all.find((c) => new URL(c.url).pathname.startsWith("/admin"));
       if (existing) {
+        if ("navigate" in existing) await (existing as WindowClient).navigate(url);
         await existing.focus();
         return;
       }

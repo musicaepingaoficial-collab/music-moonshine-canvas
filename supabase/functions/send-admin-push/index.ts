@@ -179,9 +179,7 @@ Deno.serve(async (req) => {
     }
 
     const { data: subs } = await supabase.from("admin_push_subscriptions").select("id, endpoint, p256dh, auth").in("user_id", allowedAdmins);
-    if (!subs?.length) {
-      return new Response(JSON.stringify({ sent: 0, reason: "no subs" }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
-    }
+    const subscriptionRows = subs ?? [];
 
     // Deduplicate by (event_type, mp_payment_id) — protected at the DB level by a unique partial index.
     // If a duplicate webhook fires (MP retries), skip the push and the log insert.
@@ -209,7 +207,7 @@ Deno.serve(async (req) => {
     const errors: string[] = [];
 
     // Processamos em série para evitar problemas de concorrência ou limites de rate
-    for (const s of subs) {
+    for (const s of subscriptionRows) {
       try {
         const vapidHeaders = await getVapidHeaders(s.endpoint);
         const res = await fetch(s.endpoint, {
@@ -237,7 +235,7 @@ Deno.serve(async (req) => {
       body: bodyText,
       url,
       data,
-      total_subs: subs.length,
+      total_subs: subscriptionRows.length,
       sent,
       removed,
       error: errors.length ? errors.join(" | ").slice(0, 1000) : null,
@@ -247,7 +245,7 @@ Deno.serve(async (req) => {
       console.error("[admin_push_logs insert]", logErr);
     }
 
-    return new Response(JSON.stringify({ sent, total: subs.length }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
+    return new Response(JSON.stringify({ sent, total: subscriptionRows.length }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
   } catch (e: any) {
     return new Response(JSON.stringify({ error: e.message }), { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } });
   }
