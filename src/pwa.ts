@@ -1,7 +1,6 @@
 import { isPlaybackActive } from "@/lib/playbackRuntime";
 
 const RECOVERY_FLAG = "pwa-recovery-attempted";
-const RELOAD_FLAG = "pwa-reloaded-once";
 
 function isRecoverableRuntimeError(message: string): boolean {
   return (
@@ -144,8 +143,10 @@ export function registerPwa() {
     }
   });
 
-  // Quando um SW novo assume controle, recarrega automaticamente — sem prompt
+  // Atualizações de um SW que já controlava a página podem exigir reload.
+  // A primeira instalação apenas assume o controle, sem interromper o primeiro acesso.
   if ("serviceWorker" in navigator) {
+    const hadController = Boolean(navigator.serviceWorker.controller);
     let reloaded = false;
     let pendingReload = false;
     const reloadWhenSafe = () => {
@@ -159,6 +160,7 @@ export function registerPwa() {
       }
     };
     navigator.serviceWorker.addEventListener("controllerchange", () => {
+      if (!hadController) return;
       reloadWhenSafe();
     });
     window.addEventListener("player:idle", () => {
