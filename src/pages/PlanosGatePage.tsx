@@ -59,8 +59,13 @@ const PlanosGatePage = () => {
 
   return (
     <div className="relative flex min-h-screen items-center justify-center bg-background p-4">
-      <div className="absolute right-4 top-4">
-        <Button variant="ghost" size="sm" onClick={handleSignOut} className="gap-2">
+      <div className="fixed right-3 top-[calc(env(safe-area-inset-top)+0.75rem)] z-[90] sm:right-4 sm:top-4">
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={handleSignOut}
+          className="gap-2 border-border bg-background/95 shadow-lg backdrop-blur hover:bg-muted"
+        >
           <LogOut className="h-4 w-4" />
           Sair
         </Button>
