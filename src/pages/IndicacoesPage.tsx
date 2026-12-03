@@ -23,7 +23,7 @@ const IndicacoesPage = () => {
   const pending = list.filter((i) => i.status === "pending").length;
   const goal = 10;
   const progress = Math.min(100, (rewarded / goal) * 100);
-  const isLifetime = rewarded >= goal;
+  const rewardAchieved = rewarded >= goal;
 
   const link = useMemo(() => {
     if (!afiliado?.code) return "";
@@ -48,7 +48,7 @@ const IndicacoesPage = () => {
     <div className="space-y-6">
       <Banner
         title="Indique e ganhe"
-        subtitle="A cada amigo que assinar qualquer plano, você ganha 1 mês grátis. Aos 10 → acesso vitalício!"
+        subtitle="Indique 10 amigos que assinem um plano e ganhe 6 meses grátis de acesso."
       />
 
       {/* Cards de status */}
@@ -81,9 +81,9 @@ const IndicacoesPage = () => {
               <Crown className="h-5 w-5" />
             </div>
             <div>
-              <p className="text-xs text-muted-foreground">Para vitalício</p>
+              <p className="text-xs text-muted-foreground">Para ganhar 6 meses</p>
               <p className="text-2xl font-bold">
-                {isLifetime ? "✓" : `${Math.max(0, goal - rewarded)} restantes`}
+                {rewardAchieved ? "✓" : `${Math.max(0, goal - rewarded)} restantes`}
               </p>
             </div>
           </div>
@@ -93,7 +93,7 @@ const IndicacoesPage = () => {
       {/* Progresso */}
       <Card className="p-5">
         <div className="flex items-center justify-between">
-          <h3 className="font-semibold">Progresso até o vitalício</h3>
+          <h3 className="font-semibold">Progresso para ganhar 6 meses grátis</h3>
           <span className="text-sm font-semibold tabular-nums">{rewarded}/{goal}</span>
         </div>
         <div className="mt-3 h-3 overflow-hidden rounded-full bg-muted">
@@ -102,9 +102,9 @@ const IndicacoesPage = () => {
             style={{ width: `${progress}%` }}
           />
         </div>
-        {isLifetime && (
+        {rewardAchieved && (
           <p className="mt-3 text-sm text-emerald-600 dark:text-emerald-400 font-medium">
-            🎉 Você desbloqueou acesso vitalício!
+            🎉 Meta alcançada: benefício de 6 meses grátis!
           </p>
         )}
       </Card>
@@ -113,7 +113,7 @@ const IndicacoesPage = () => {
       <Card className="p-5">
         <h3 className="font-semibold">Seu link de indicação</h3>
         <p className="mt-1 text-sm text-muted-foreground">
-          Compartilhe este link. Quando o amigo se cadastrar e assinar qualquer plano, você ganha automaticamente.
+          Compartilhe este link. Cada amigo que assinar conta para sua meta de 10 conversões pagas.
         </p>
 
         {!afiliado && (

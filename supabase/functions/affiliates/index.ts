@@ -34,7 +34,8 @@ serve(async (req) => {
       });
     }
 
-    const { action } = await req.json();
+    const body = await req.json();
+    const { action } = body;
 
     if (action === "generate-link") {
       // Check if already has affiliate link
@@ -75,7 +76,7 @@ serve(async (req) => {
     }
 
     if (action === "register-referral") {
-      const { referralCode } = await req.json();
+      const { referralCode } = body;
 
       // Find affiliate by code
       const { data: affiliate } = await supabase
@@ -113,7 +114,7 @@ serve(async (req) => {
         });
       }
 
-      // Sem limite de indicações registradas — recompensas até 10x são tratadas no webhook
+      // Sem limite de indicações registradas; a recompensa única é tratada no webhook.
 
       const { error: refError } = await supabase.from("indicacoes").insert({
         afiliado_id: affiliate.id,

@@ -663,77 +663,69 @@ serve(async (req) => {
         const total = rewardedCount ?? 0;
 
         if (indicadorId) {
+          let rewardGranted = false;
+
           if (total >= 10) {
-            // Vitalício: encerra ativas e cria vitalícia
-            const { data: jaVitalicio } = await supabase
-              .from("assinaturas")
+            // A atualização condicional funciona como trava: mesmo que dois
+            // webhooks cheguem juntos, o benefício é concedido apenas uma vez.
+            const { data: claimedReward } = await supabase
+              .from("afiliados")
+              .update({ six_month_reward_granted_at: new Date().toISOString() })
+              .eq("id", afiliadoId)
+              .is("six_month_reward_granted_at", null)
               .select("id")
-              .eq("user_id", indicadorId)
-              .eq("plan", "vitalicio")
-              .eq("status", "active")
               .maybeSingle();
 
-            if (!jaVitalicio) {
-              await supabase
+            if (claimedReward) {
+              const { data: ativa } = await supabase
                 .from("assinaturas")
-                .update({ status: "superseded" })
+                .select("*")
                 .eq("user_id", indicadorId)
-                .eq("status", "active");
+                .eq("status", "active")
+                .order("created_at", { ascending: false })
+                .limit(1)
+                .maybeSingle();
 
-              await supabase.from("assinaturas").insert({
-                user_id: indicadorId,
-                plan: "vitalicio",
-                status: "active",
-                price: 0,
-                starts_at: new Date().toISOString(),
-                expires_at: null,
-              });
+              // Planos vitalícios já concedidos no programa antigo são preservados.
+              if (!ativa || ativa.expires_at !== null) {
+                const base = ativa?.expires_at && new Date(ativa.expires_at) > new Date()
+                  ? new Date(ativa.expires_at)
+                  : new Date();
+                base.setMonth(base.getMonth() + 6);
+
+                if (ativa) {
+                  await supabase
+                    .from("assinaturas")
+                    .update({ expires_at: base.toISOString() })
+                    .eq("id", ativa.id);
+                } else {
+                  await supabase.from("assinaturas").insert({
+                    user_id: indicadorId,
+                    plan: "mensal",
+                    status: "active",
+                    price: 0,
+                    starts_at: new Date().toISOString(),
+                    expires_at: base.toISOString(),
+                  });
+                }
+                rewardGranted = true;
+              }
 
               await supabase.from("notificacoes").insert({
                 user_id: indicadorId,
                 type: "success",
-                title: "🎉 Acesso vitalício desbloqueado!",
-                message: "Você atingiu 10 indicações premiadas e ganhou acesso vitalício ao sistema.",
+                title: rewardGranted ? "🎉 Você ganhou 6 meses grátis!" : "🎉 Meta de indicações alcançada!",
+                message: rewardGranted
+                  ? "Você completou 10 indicações premiadas. Adicionamos 6 meses grátis ao seu acesso."
+                  : "Você completou 10 indicações premiadas. Seu acesso vitalício anterior foi preservado.",
               });
             }
           } else {
-            // +30 dias na assinatura ativa, ou cria mensal de 30 dias
-            const { data: ativa } = await supabase
-              .from("assinaturas")
-              .select("*")
-              .eq("user_id", indicadorId)
-              .eq("status", "active")
-              .order("created_at", { ascending: false })
-              .maybeSingle();
-
-            if (ativa) {
-              const base = ativa.expires_at ? new Date(ativa.expires_at) : new Date();
-              const novaData = base > new Date() ? base : new Date();
-              novaData.setDate(novaData.getDate() + 30);
-              if (ativa.expires_at !== null) {
-                await supabase
-                  .from("assinaturas")
-                  .update({ expires_at: novaData.toISOString() })
-                  .eq("id", ativa.id);
-              }
-            } else {
-              const expira = new Date();
-              expira.setDate(expira.getDate() + 30);
-              await supabase.from("assinaturas").insert({
-                user_id: indicadorId,
-                plan: "mensal",
-                status: "active",
-                price: 0,
-                starts_at: new Date().toISOString(),
-                expires_at: expira.toISOString(),
-              });
-            }
-
             await supabase.from("notificacoes").insert({
               user_id: indicadorId,
               type: "success",
-              title: "🎁 Você ganhou 1 mês grátis!",
-              message: `Sua indicação assinou um plano. Total de indicações premiadas: ${total}/10.`,
+              title: "🎯 Nova indicação premiada!",
+              message: `Sua indicação assinou um plano. Progresso para ganhar 6 meses grátis: ${total}/10.`,
             });
           }
         }

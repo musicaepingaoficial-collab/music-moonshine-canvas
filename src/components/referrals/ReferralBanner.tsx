@@ -17,7 +17,7 @@ export function ReferralBanner() {
   const goal = 10;
   const remaining = Math.max(0, goal - rewarded);
   const progress = Math.min(100, (rewarded / goal) * 100);
-  const isLifetime = rewarded >= goal;
+  const rewardAchieved = rewarded >= goal;
 
   return (
     <motion.div
@@ -34,14 +34,14 @@ export function ReferralBanner() {
           <div>
             <div className="flex items-center gap-2">
               <h3 className="text-base sm:text-lg font-bold text-foreground">
-                Indique amigos e ganhe 1 mês grátis
+                Indique 10 amigos e ganhe 6 meses grátis
               </h3>
               <Sparkles className="h-4 w-4 text-primary" />
             </div>
             <p className="mt-1 text-sm text-muted-foreground">
-              {isLifetime
-                ? "Parabéns! Você desbloqueou acesso vitalício 🎉"
-                : `Cada amigo que assinar = +30 dias para você. Faltam ${remaining} para o acesso vitalício.`}
+              {rewardAchieved
+                ? "Parabéns! Você alcançou a meta de 10 indicações premiadas 🎉"
+                : `Cada amigo que assinar conta para a meta. Faltam ${remaining} para ganhar 6 meses grátis.`}
             </p>
 
             <div className="mt-3 flex items-center gap-3">
