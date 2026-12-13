@@ -6,26 +6,31 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
 
-const downloadCounts = new Map<string, { count: number; resetAt: number }>();
-const DOWNLOAD_LIMIT_PER_HOUR = 20;
+const downloadRequestCounts = new Map<string, { count: number; resetAt: number }>();
+// Proteção contra rajadas automatizadas, não uma cota de downloads do assinante.
+// 300 lotes permitem preparar até 6.000 músicas por minuto por usuário.
+const DOWNLOAD_REQUEST_LIMIT_PER_MINUTE = 300;
 const MAX_FILES_PER_REQUEST = 20;
 
-function checkRateLimit(userId: string): boolean {
+function checkDownloadRequestRateLimit(userId: string): { allowed: boolean; retryAfterSeconds: number } {
   const now = Date.now();
-  const entry = downloadCounts.get(userId);
+  const entry = downloadRequestCounts.get(userId);
 
   if (!entry || now > entry.resetAt) {
-    downloadCounts.set(userId, { count: 1, resetAt: now + 3600000 });
-    return true;
+    downloadRequestCounts.set(userId, { count: 1, resetAt: now + 60_000 });
+    return { allowed: true, retryAfterSeconds: 0 };
   }
 
-  if (entry.count >= DOWNLOAD_LIMIT_PER_HOUR) {
+  if (entry.count >= DOWNLOAD_REQUEST_LIMIT_PER_MINUTE) {
     console.log("[Download:rateLimited]", { userId, count: entry.count });
-    return false;
+    return {
+      allowed: false,
+      retryAfterSeconds: Math.max(1, Math.ceil((entry.resetAt - now) / 1000)),
+    };
   }
 
   entry.count++;
-  return true;
+  return { allowed: true, retryAfterSeconds: 0 };
 }
 
 async function isAdminUser(supabase: any, userId: string): Promise<boolean> {
@@ -96,13 +101,6 @@ serve(async (req) => {
       });
     }
 
-    if (!isAdmin && !checkRateLimit(user.id)) {
-      return new Response(JSON.stringify({ error: "Limite de downloads por hora atingido. Tente novamente mais tarde." }), {
-        status: 429,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
-    }
-
     if (!isAdmin) {
       const { data: subscription } = await supabase
         .from("assinaturas")
@@ -148,6 +146,23 @@ serve(async (req) => {
         status: 400,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
+    }
+
+    if (!isAdmin) {
+      const rateLimit = checkDownloadRequestRateLimit(user.id);
+      if (!rateLimit.allowed) {
+        return new Response(JSON.stringify({
+          error: `Muitas solicitações em pouco tempo. Aguarde ${rateLimit.retryAfterSeconds} segundos e tente novamente.`,
+          retry_after_seconds: rateLimit.retryAfterSeconds,
+        }), {
+          status: 429,
+          headers: {
+            ...corsHeaders,
+            "Content-Type": "application/json",
+            "Retry-After": String(rateLimit.retryAfterSeconds),
+          },
+        });
+      }
     }
 
     console.log("[Download:processing]", { userId: user.id, count: musicaIds.length, isAdmin });
