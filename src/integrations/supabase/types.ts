@@ -140,6 +140,42 @@ export type Database = {
         }
         Relationships: []
       }
+      playback_diagnostics: {
+        Row: {
+          attempts: number | null
+          created_at: string
+          details: Json
+          event_type: string
+          id: string
+          reason: string | null
+          track_id: string | null
+          user_agent: string | null
+          user_id: string
+        }
+        Insert: {
+          attempts?: number | null
+          created_at?: string
+          details?: Json
+          event_type: string
+          id?: string
+          reason?: string | null
+          track_id?: string | null
+          user_agent?: string | null
+          user_id: string
+        }
+        Update: {
+          attempts?: number | null
+          created_at?: string
+          details?: Json
+          event_type?: string
+          id?: string
+          reason?: string | null
+          track_id?: string | null
+          user_agent?: string | null
+          user_id?: string
+        }
+        Relationships: []
+      }
       admin_push_subscriptions: {
         Row: {
           auth: string

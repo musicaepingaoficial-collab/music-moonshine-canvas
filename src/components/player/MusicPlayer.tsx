@@ -20,6 +20,7 @@ export function MusicPlayer() {
   const queue = usePlayerStore((s) => s.queue);
   const isPlaying = usePlayerStore((s) => s.isPlaying);
   const isLoading = usePlayerStore((s) => s.isLoading);
+  const recoveryStatus = usePlayerStore((s) => s.recoveryStatus);
   const volume = usePlayerStore((s) => s.volume);
   const muted = usePlayerStore((s) => s.muted);
   const progress = usePlayerStore((s) => s.progress);
@@ -123,7 +124,9 @@ export function MusicPlayer() {
               </div>
               <div className="min-w-0 flex-1">
                 <p className="truncate text-xs font-semibold text-white">{currentTrack.title}</p>
-                <p className="truncate text-[10px] text-[hsl(142,76%,55%)]">{currentTrack.artist}</p>
+                <p className="truncate text-[10px] text-[hsl(142,76%,55%)]">
+                  {recoveryStatus === "reconnecting" ? "Reconectando…" : recoveryStatus === "failed" ? "Não foi possível continuar" : currentTrack.artist}
+                </p>
               </div>
               <button
                 onClick={handlePlayPause}
@@ -163,7 +166,9 @@ export function MusicPlayer() {
                   </div>
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-semibold text-white">{currentTrack.title}</p>
-                    <p className="truncate text-xs text-[hsl(142,76%,55%)]">{currentTrack.artist}</p>
+                    <p className="truncate text-xs text-[hsl(142,76%,55%)]">
+                      {recoveryStatus === "reconnecting" ? "Reconectando…" : recoveryStatus === "failed" ? "Toque em reproduzir para tentar novamente" : currentTrack.artist}
+                    </p>
                   </div>
                   <button
                     onClick={() => toggleFav.mutate(currentTrack.id)}
@@ -251,7 +256,9 @@ export function MusicPlayer() {
                   </div>
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-semibold text-white">{currentTrack.title}</p>
-                    <p className="truncate text-xs text-[hsl(142,76%,55%)]">{currentTrack.artist}</p>
+                    <p className="truncate text-xs text-[hsl(142,76%,55%)]">
+                      {recoveryStatus === "reconnecting" ? "Reconectando…" : recoveryStatus === "failed" ? "Toque em reproduzir para tentar novamente" : currentTrack.artist}
+                    </p>
                   </div>
                   <button
                     onClick={() => toggleFav.mutate(currentTrack.id)}

@@ -1,10 +1,12 @@
 import { supabase } from "@/integrations/supabase/client";
 import { downloadZip } from "client-zip";
 import type { DownloadStage } from "@/services/downloadDiagnostics";
+import { isPlaybackActive } from "@/lib/playbackRuntime";
 
 const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL;
 const DOWNLOAD_BATCH_SIZE = 20; // Limite da edge function `download`
 const CONCURRENT_DOWNLOADS = 4; // Quantos arquivos baixar em paralelo do Drive
+const PLAYBACK_CONCURRENT_DOWNLOADS = 1;
 const FETCH_RETRY_ATTEMPTS = 3;
 const STREAM_IDLE_TIMEOUT_MS = 60_000; // Sem receber bytes por 60s = considerado travado
 const FILE_RETRY_ATTEMPTS = 4; // Tentativas de baixar o arquivo inteiro antes de desistir
@@ -386,16 +388,14 @@ export async function downloadMultiple(
    * Se ficar mais de STREAM_IDLE_TIMEOUT_MS sem receber bytes, lança erro
    * (provavelmente o computador hibernou ou a conexão caiu).
    */
-  async function readBodyWithIdleTimeout(
+  function createIdleTimeoutStream(
     response: Response,
     onChunk: (bytes: number) => void
-  ): Promise<Uint8Array> {
+  ): ReadableStream<Uint8Array> {
+    if (!response.body) throw new Error("Resposta de download sem conteúdo");
     const reader = response.body!.getReader();
-    const chunks: Uint8Array[] = [];
-    let totalBytes = 0;
-
-    try {
-      while (true) {
+    return new ReadableStream<Uint8Array>({
+      async pull(controller) {
         let timeoutId: any;
         const timeoutPromise = new Promise<never>((_, reject) => {
           timeoutId = setTimeout(
@@ -403,31 +403,27 @@ export async function downloadMultiple(
             STREAM_IDLE_TIMEOUT_MS
           );
         });
-        let result: ReadableStreamReadResult<Uint8Array>;
         try {
-          result = await Promise.race([reader.read(), timeoutPromise]);
+          const result = await Promise.race([reader.read(), timeoutPromise]);
+          if (result.done) {
+            controller.close();
+            return;
+          }
+          if (result.value) {
+            onChunk(result.value.byteLength);
+            controller.enqueue(result.value);
+          }
+        } catch (error) {
+          try { await reader.cancel(error); } catch { /* ignore */ }
+          controller.error(error);
         } finally {
           clearTimeout(timeoutId);
         }
-        if (result.done) break;
-        if (result.value) {
-          chunks.push(result.value);
-          totalBytes += result.value.byteLength;
-          onChunk(result.value.byteLength);
-        }
-      }
-    } catch (err) {
-      try { await reader.cancel(); } catch { /* ignore */ }
-      throw err;
-    }
-
-    const merged = new Uint8Array(totalBytes);
-    let offset = 0;
-    for (const c of chunks) {
-      merged.set(c, offset);
-      offset += c.byteLength;
-    }
-    return merged;
+      },
+      async cancel(reason) {
+        try { await reader.cancel(reason); } catch { /* ignore */ }
+      },
+    });
   }
 
   async function fetchOne(file: DownloadFile): Promise<{ name: string; input: Response } | null> {
@@ -447,7 +443,7 @@ export async function downloadMultiple(
         const name = (file as any).__zipName || buildZipPath(file, contentType, usedNames);
         (file as any).__zipName = name;
 
-        const buffer = await readBodyWithIdleTimeout(response, (chunkBytes) => {
+        const stream = createIdleTimeoutStream(response, (chunkBytes) => {
           attemptBytes += chunkBytes;
           bytesDownloaded += chunkBytes;
           onProgress?.({
@@ -462,8 +458,9 @@ export async function downloadMultiple(
 
         const wrappedHeaders = new Headers();
         if (contentType) wrappedHeaders.set("content-type", contentType);
-        wrappedHeaders.set("content-length", String(buffer.byteLength));
-        const wrapped = new Response(buffer as BodyInit, { headers: wrappedHeaders });
+        const contentLength = response.headers.get("content-length");
+        if (contentLength) wrappedHeaders.set("content-length", contentLength);
+        const wrapped = new Response(stream, { headers: wrappedHeaders });
         return { name, input: wrapped };
       } catch (error) {
         lastError = error;
@@ -495,7 +492,8 @@ export async function downloadMultiple(
     const promises: Array<Promise<{ name: string; input: Response } | null>> = [];
 
     function fillPool() {
-      while (promises.length < CONCURRENT_DOWNLOADS && filesQueue.length > 0) {
+      const concurrency = isPlaybackActive() ? PLAYBACK_CONCURRENT_DOWNLOADS : CONCURRENT_DOWNLOADS;
+      while (promises.length < concurrency && filesQueue.length > 0) {
         const next = filesQueue.shift()!;
         promises.push(fetchOne(next));
       }

@@ -1,6 +1,5 @@
-import { isPlaybackActive } from "@/lib/playbackRuntime";
-
 const RECOVERY_FLAG = "pwa-recovery-attempted";
+const UPDATE_READY_FLAG = "pwa-update-ready";
 
 function isRecoverableRuntimeError(message: string): boolean {
   return (
@@ -143,28 +142,15 @@ export function registerPwa() {
     }
   });
 
-  // Atualizações de um SW que já controlava a página podem exigir reload.
-  // A primeira instalação apenas assume o controle, sem interromper o primeiro acesso.
+  // Uma atualização nunca recarrega uma sessão aberta. O usuário pode continuar
+  // ouvindo e a versão nova será usada naturalmente na próxima abertura.
   if ("serviceWorker" in navigator) {
     const hadController = Boolean(navigator.serviceWorker.controller);
-    let reloaded = false;
-    let pendingReload = false;
-    const reloadWhenSafe = () => {
-      if (isPlaybackActive()) {
-        pendingReload = true;
-        return;
-      }
-      if (!reloaded) {
-        reloaded = true;
-        window.location.reload();
-      }
-    };
     navigator.serviceWorker.addEventListener("controllerchange", () => {
       if (!hadController) return;
-      reloadWhenSafe();
-    });
-    window.addEventListener("player:idle", () => {
-      if (pendingReload) reloadWhenSafe();
+      sessionStorage.setItem(UPDATE_READY_FLAG, "1");
+      window.dispatchEvent(new CustomEvent("pwa:update-ready"));
+      console.info("[pwa] atualização pronta; será aplicada na próxima abertura");
     });
   }
 

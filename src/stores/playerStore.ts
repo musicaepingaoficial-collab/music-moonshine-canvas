@@ -13,6 +13,9 @@ let playToken = 0;
 let wakeLock: any = null;
 let shouldResumePlayback = false;
 const retryCountByTrack = new Map<string, number>();
+let stallTimer: ReturnType<typeof setTimeout> | null = null;
+const MAX_RECOVERY_ATTEMPTS = 3;
+const STALL_TIMEOUT_MS = 12_000;
 
 
 function getAudio(): HTMLAudioElement {
@@ -137,12 +140,19 @@ function clearProgress() {
     clearInterval(progressInterval);
     progressInterval = null;
   }
+  if (stallTimer) {
+    clearTimeout(stallTimer);
+    stallTimer = null;
+  }
 }
 
 function detachListeners(el: HTMLAudioElement) {
   el.onloadedmetadata = null;
   el.onended = null;
   el.onerror = null;
+  el.onstalled = null;
+  el.onwaiting = null;
+  el.oncanplay = null;
 }
 
 function resetForNextTrack() {
@@ -210,8 +220,10 @@ interface PlayerState {
   duration: number;
   currentTime: number;
   isLoading: boolean;
+  recoveryStatus: "idle" | "reconnecting" | "failed";
 
-  play: (track: Musica, queueContext?: Musica[]) => void;
+  play: (track: Musica, queueContext?: Musica[], options?: { forceRefresh?: boolean; resumeAtSeconds?: number }) => void;
+  recoverCurrentTrack: (reason: string) => void;
   pause: () => void;
   resume: () => void;
   next: () => void;
@@ -239,17 +251,20 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
   duration: 0,
   currentTime: 0,
   isLoading: false,
+  recoveryStatus: "idle",
 
-  play: async (track, queueContext) => {
+  play: async (track, queueContext, options) => {
     const { queue, volume, muted, currentTrack, isLoading } = get();
+    const forceRefresh = options?.forceRefresh === true;
+    const resumeAtSeconds = Math.max(0, options?.resumeAtSeconds || 0);
 
     // Anti double-tap: ignore repeated clicks while same track is loading
-    if (isLoading && currentTrack?.id === track.id) {
+    if (!forceRefresh && isLoading && currentTrack?.id === track.id) {
       return;
     }
 
     // Same track already loaded → just restart instead of recreating audio
-    if (!isLoading && currentTrack?.id === track.id && audio && !queueContext) {
+    if (!forceRefresh && !isLoading && currentTrack?.id === track.id && audio && !queueContext) {
       try {
         audio.currentTime = 0;
         await audio.play();
@@ -276,7 +291,16 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
       }
     }
 
-    set({ currentTrack: track, isPlaying: false, progress: 0, currentTime: 0, duration: 0, isLoading: true });
+    if (!forceRefresh) retryCountByTrack.delete(track.id);
+    set({
+      currentTrack: track,
+      isPlaying: false,
+      progress: resumeAtSeconds > 0 ? get().progress : 0,
+      currentTime: resumeAtSeconds,
+      duration: resumeAtSeconds > 0 ? get().duration : 0,
+      isLoading: true,
+      recoveryStatus: forceRefresh ? "reconnecting" : "idle",
+    });
 
     try {
       let src = track.file_url || "";
@@ -305,6 +329,9 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
 
       el.onloadedmetadata = () => {
         if (myToken !== playToken) return;
+        if (resumeAtSeconds > 0) {
+          try { el.currentTime = Math.min(resumeAtSeconds, Math.max(0, (el.duration || resumeAtSeconds) - 0.25)); } catch {}
+        }
         set({ duration: el.duration || 0, isLoading: false });
         updatePositionState(el);
       };
@@ -319,20 +346,22 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
         
         // Se o erro for de decodificação ou rede em background, o blob pode ter expirado.
         // Tentamos tocar novamente o que forçará um novo fetch do stream.
-        const state = get();
-        const retries = retryCountByTrack.get(track.id) || 0;
-        if (state.currentTrack && !state.isLoading && retries < 1) {
-          retryCountByTrack.set(track.id, retries + 1);
-          console.log("[Player] Tentando recuperar áudio após erro...");
-          state.play(state.currentTrack);
-          return;
-        }
+        get().recoverCurrentTrack("audio-error");
+      };
 
-        set({ isPlaying: false, isLoading: false });
-        shouldResumePlayback = false;
-        setPlaybackActive(false);
-        setMediaSessionPlaybackState("paused");
-        releaseWakeLock();
+      const armStallRecovery = (reason: string) => {
+        if (!shouldResumePlayback && !get().isPlaying) return;
+        if (stallTimer) clearTimeout(stallTimer);
+        stallTimer = setTimeout(() => {
+          if (myToken !== playToken || el.paused || el.ended) return;
+          get().recoverCurrentTrack(reason);
+        }, STALL_TIMEOUT_MS);
+      };
+      el.onwaiting = () => armStallRecovery("waiting-timeout");
+      el.onstalled = () => armStallRecovery("stalled-timeout");
+      el.oncanplay = () => {
+        if (stallTimer) clearTimeout(stallTimer);
+        stallTimer = null;
       };
 
       el.onpause = () => {
@@ -347,7 +376,6 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
       el.onplay = () => {
         if (myToken !== playToken) return;
         set({ isPlaying: true });
-        retryCountByTrack.delete(track.id);
         shouldResumePlayback = true;
         setPlaybackActive(true);
         setMediaSessionPlaybackState("playing");
@@ -372,7 +400,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
         return;
       }
 
-      set({ isPlaying: true, isLoading: false });
+      set({ isPlaying: true, isLoading: false, recoveryStatus: "idle" });
       shouldResumePlayback = true;
       setPlaybackActive(true);
       setMediaSessionPlaybackState("playing");
@@ -380,11 +408,16 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
 
       clearProgress();
       let lastPosSync = 0;
+      let stablePlaybackConfirmed = false;
       progressInterval = setInterval(() => {
         if (myToken !== playToken) return;
         if (el && !el.paused) {
           const prog = el.duration ? (el.currentTime / el.duration) * 100 : 0;
           set({ progress: prog, currentTime: el.currentTime });
+          if (!stablePlaybackConfirmed && el.currentTime >= resumeAtSeconds + 15) {
+            stablePlaybackConfirmed = true;
+            retryCountByTrack.delete(track.id);
+          }
           const now = Date.now();
           if (now - lastPosSync > 1000) {
             lastPosSync = now;
@@ -396,16 +429,50 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
     } catch (err: any) {
       if (myToken !== playToken) return;
       console.error("[Player] Play error:", err);
-      set({ isPlaying: false, isLoading: false });
-      shouldResumePlayback = false;
-      setPlaybackActive(false);
       if (err?.name === "NotAllowedError") {
+        set({ isPlaying: false, isLoading: false, recoveryStatus: "idle" });
+        shouldResumePlayback = false;
+        setPlaybackActive(false);
         toast("Toque em ▶ para continuar a reprodução");
         if (typeof window !== "undefined") {
           window.dispatchEvent(new CustomEvent("player:needs-gesture"));
         }
+      } else if (forceRefresh) {
+        get().recoverCurrentTrack("refresh-failed");
+      } else {
+        get().recoverCurrentTrack("play-failed");
       }
     }
+  },
+
+  recoverCurrentTrack: (reason) => {
+    const state = get();
+    const track = state.currentTrack;
+    if (!track) return;
+    const attempts = retryCountByTrack.get(track.id) || 0;
+    if (attempts >= MAX_RECOVERY_ATTEMPTS) {
+      set({ isPlaying: false, isLoading: false, recoveryStatus: "failed" });
+      shouldResumePlayback = false;
+      setPlaybackActive(false);
+      setMediaSessionPlaybackState("paused");
+      releaseWakeLock();
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new CustomEvent("player:recovery-failed", { detail: { trackId: track.id, reason, attempts } }));
+      }
+      return;
+    }
+    const resumeAtSeconds = audio?.currentTime || state.currentTime || 0;
+    retryCountByTrack.set(track.id, attempts + 1);
+    set({ recoveryStatus: "reconnecting", isLoading: true });
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent("player:recovering", { detail: { trackId: track.id, reason, attempt: attempts + 1 } }));
+    }
+    const delay = Math.min(750 * 2 ** attempts, 4_000);
+    window.setTimeout(() => {
+      const latest = get();
+      if (latest.currentTrack?.id !== track.id) return;
+      latest.play(track, undefined, { forceRefresh: true, resumeAtSeconds });
+    }, delay);
   },
 
   pause: () => {
@@ -420,7 +487,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
 
   close: () => {
     destroyAudio();
-    set({ currentTrack: null, isPlaying: false, progress: 0, duration: 0, currentTime: 0, isLoading: false });
+    set({ currentTrack: null, isPlaying: false, progress: 0, duration: 0, currentTime: 0, isLoading: false, recoveryStatus: "idle" });
     releaseWakeLock();
     if (hasMediaSession()) {
       try {
@@ -432,13 +499,22 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
 
 
   resume: () => {
+    const state = get();
+    if (state.recoveryStatus === "failed" && state.currentTrack) {
+      retryCountByTrack.delete(state.currentTrack.id);
+      state.play(state.currentTrack, undefined, {
+        forceRefresh: true,
+        resumeAtSeconds: state.currentTime,
+      });
+      return;
+    }
     if (audio) {
       audio.play().then(() => {
         shouldResumePlayback = true;
         setPlaybackActive(true);
         set({ isPlaying: true });
         setMediaSessionPlaybackState("playing");
-      }).catch(console.error);
+      }).catch(() => get().recoverCurrentTrack("resume-failed"));
     }
   },
 
@@ -542,7 +618,7 @@ if (typeof document !== "undefined") {
       audio.play().catch(err => {
         console.error("[Player] Falha ao retomar áudio:", err);
         // Se falhar drasticamente, tenta re-iniciar a track (novo stream)
-        if (state.currentTrack) state.play(state.currentTrack);
+        if (state.currentTrack) state.recoverCurrentTrack("visibility-resume-failed");
       });
       requestWakeLock();
     }

@@ -9,4 +9,10 @@ describe("inicialização do PWA", () => {
     expect(source).toContain("const hadController = Boolean(navigator.serviceWorker.controller)");
     expect(source).toContain("if (!hadController) return;");
   });
+
+  it("não recarrega automaticamente uma sessão aberta depois de uma atualização", () => {
+    expect(source).not.toContain('window.addEventListener("player:idle"');
+    expect(source).not.toContain("pendingReload");
+    expect(source).toContain("pwa:update-ready");
+  });
 });

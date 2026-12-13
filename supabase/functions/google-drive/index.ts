@@ -7,6 +7,9 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
 
+let cachedGoogleAccessToken: { token: string; expiresAt: number } | null = null;
+let lastTokenCleanupAt = 0;
+
 async function sha256(value: string): Promise<string> {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
@@ -44,6 +47,9 @@ async function createGoogleJWT(serviceAccount: { client_email: string; private_k
 }
 
 async function getAccessToken(serviceAccount: { client_email: string; private_key: string }): Promise<string> {
+  if (cachedGoogleAccessToken && cachedGoogleAccessToken.expiresAt > Date.now() + 60_000) {
+    return cachedGoogleAccessToken.token;
+  }
   const jwt = await createGoogleJWT(serviceAccount);
   const res = await fetch("https://oauth2.googleapis.com/token", {
     method: "POST",
@@ -51,7 +57,12 @@ async function getAccessToken(serviceAccount: { client_email: string; private_ke
     body: `grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer&assertion=${jwt}`,
   });
   if (!res.ok) throw new Error(`Failed to get access token: ${await res.text()}`);
-  return (await res.json()).access_token;
+  const payload = await res.json();
+  cachedGoogleAccessToken = {
+    token: payload.access_token,
+    expiresAt: Date.now() + Math.max(60, Number(payload.expires_in) || 3600) * 1000,
+  };
+  return cachedGoogleAccessToken.token;
 }
 
 serve(async (req) => {
@@ -245,6 +256,14 @@ serve(async (req) => {
         return new Response(JSON.stringify({ error: "fileId obrigatório" }), {
           status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
         });
+      }
+      if (Date.now() - lastTokenCleanupAt > 60 * 60 * 1000) {
+        lastTokenCleanupAt = Date.now();
+        const { error: cleanupError } = await supabase
+          .from("audio_stream_tokens")
+          .delete()
+          .lt("expires_at", new Date().toISOString());
+        if (cleanupError) console.warn("Falha ao limpar tokens de áudio expirados:", cleanupError.message);
       }
       const { data: catalogTrack } = await supabase
         .from("musicas")

@@ -16,4 +16,17 @@ describe("reprodução de áudio no PWA", () => {
     expect(driveSource).toContain('"Accept-Ranges": "bytes"');
     expect(driveSource).toContain('"Content-Range"');
   });
+
+  it("renova o link temporário e preserva a posição ao recuperar uma falha", () => {
+    expect(playerSource).toContain("recoverCurrentTrack");
+    expect(playerSource).toContain("resumeAtSeconds");
+    expect(playerSource).not.toContain("!state.isLoading && retries < 1");
+  });
+
+  it("detecta reprodução travada e tenta recuperar sem depender do evento error", () => {
+    expect(playerSource).toContain("STALL_TIMEOUT_MS");
+    expect(playerSource).toContain("player:recovering");
+    expect(playerSource).toContain("el.onstalled");
+    expect(playerSource).toContain("el.onwaiting");
+  });
 });

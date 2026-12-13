@@ -1,4 +1,4 @@
-import { Users, CreditCard, Library, HardDrive, DollarSign, LayoutDashboard, FolderOpen, BadgeDollarSign, Settings, Target, Bell, Archive, ImagePlay, Truck, Video, Disc, MessageSquare, MailWarning, Share2, Radar, BarChart3 } from "lucide-react";
+import { Users, CreditCard, Library, HardDrive, DollarSign, LayoutDashboard, FolderOpen, BadgeDollarSign, Settings, Target, Bell, Archive, ImagePlay, Truck, Video, Disc, MessageSquare, MailWarning, Share2, Radar, BarChart3, Activity } from "lucide-react";
 import logo from "@/assets/logo.webp";
 import { NavLink } from "@/components/NavLink";
 import {
@@ -30,6 +30,7 @@ const adminItems = [
   { title: "Site", url: "/admin/site", icon: Settings },
   { title: "Pixels", url: "/admin/pixels", icon: Target },
   { title: "Rastreamento", url: "/admin/rastreamento", icon: Radar },
+  { title: "Diagnóstico do PWA", url: "/admin/pwa-diagnostico", icon: Activity },
   { title: "Notificações", url: "/admin/notificacoes", icon: Bell },
   { title: "Tutoriais", url: "/admin/tutoriais", icon: Video },
   { title: "Discografias", url: "/admin/discografias", icon: Disc },

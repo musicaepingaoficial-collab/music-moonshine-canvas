@@ -68,6 +68,7 @@ const AdminSalesPageStats = lazy(() => import("./pages/admin/AdminSalesPageStats
 const AdminRecuperacaoPage = lazy(() => import("./pages/admin/AdminRecuperacaoPage"));
 const AdminAfiliadosPage = lazy(() => import("./pages/admin/AdminAfiliadosPage"));
 const AdminRastreamentoPage = lazy(() => import("./pages/admin/AdminRastreamentoPage"));
+const AdminPwaDiagnosticsPage = lazy(() => import("./pages/admin/AdminPwaDiagnosticsPage"));
 const NotFound = lazy(() => import("./pages/NotFound"));
 
 const queryClient = new QueryClient({
@@ -185,6 +186,7 @@ const App = () => (
                 <Route path="recuperacao" element={<AdminRecuperacaoPage />} />
                 <Route path="afiliados" element={<AdminAfiliadosPage />} />
                 <Route path="rastreamento" element={<AdminRastreamentoPage />} />
+                <Route path="pwa-diagnostico" element={<AdminPwaDiagnosticsPage />} />
               </Route>
               </Route>
 
