@@ -1,7 +1,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { corsHeadersFor } from "../_shared/cors.ts";
-import { getMetaInsightsSince } from "../_shared/meta-insights-date-range.ts";
+import { getMetaInsightsSince, isMetaInsightsRangeAllowed } from "../_shared/meta-insights-date-range.ts";
 import {
   aggregatePaymentSales,
   isPlatformPayment,
@@ -99,7 +99,7 @@ serve(async (req) => {
     if (Number.isNaN(since.getTime()) || Number.isNaN(until.getTime()) || since > until) {
       throw new Error("Período inválido");
     }
-    if (since < getMetaInsightsSince(until, true, days)) {
+    if (!isMetaInsightsRangeAllowed(since, until)) {
       throw new Error("O período não pode ultrapassar 37 meses");
     }
     const iso = (date: Date) => date.toISOString().slice(0, 10);
