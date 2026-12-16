@@ -86,6 +86,10 @@ serve(async (req) => {
       const buyer = await resolveBuyer(admin, payment, ref);
       const { data: existing } = await admin.from("meta_purchase_deliveries")
         .select("status,event_id,event_time").eq("payment_id", paymentId).maybeSingle();
+      const { data: capiAudit } = await admin.from("meta_capi_logs")
+        .select("event_id,status_code,events_received,fbtrace_id,error,created_at")
+        .in("event_id", [`test_purchase_mp_${paymentId}`, `purchase_mp_${paymentId}`])
+        .order("created_at", { ascending: false });
 
       const preview = {
         payment_id: paymentId,
@@ -97,9 +101,10 @@ serve(async (req) => {
         has_phone: Boolean(buyer.phone),
         has_fbp: typeof payment.metadata?.fbp === "string",
         has_fbc: typeof payment.metadata?.fbc === "string",
+        capi_audit: capiAudit || [],
       };
       if (dryRun) {
-        results.push({ ...preview, status: "ready" });
+        results.push({ ...preview, status: existing?.status === "sent" ? "already_sent" : "ready" });
         continue;
       }
 
