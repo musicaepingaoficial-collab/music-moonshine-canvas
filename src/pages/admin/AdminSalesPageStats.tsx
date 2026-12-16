@@ -51,6 +51,27 @@ type MetaInsightRow = {
 
 type MetaInsights = {
   configured: boolean;
+  period?: { since: string; until: string; timezone: string; meta_timezone?: string | null; meta_utc_offset?: number | null };
+  paymentSales?: {
+    configured: boolean;
+    error?: string;
+    rawRecords?: number;
+    distinctPayments?: number;
+    duplicates?: number;
+    duplicateOrders?: number;
+    repeatedOrders?: number;
+    missingPaymentId?: number;
+    approvedSales?: number;
+    approvedRevenue?: number;
+    byStatus?: {
+      approved: number;
+      pending: number;
+      expired: number;
+      cancelled: number;
+      refunded: number;
+      test: number;
+    };
+  };
   summary?: {
     spend: number;
     checkouts: number;
@@ -105,9 +126,7 @@ export default function AdminSalesPageStats() {
     queryKey: ["meta-ads-insights", sinceKey, untilKey],
     queryFn: async () => {
       const { data, error } = await supabase.functions.invoke("meta-ads-insights", {
-        body: dateRange === "custom"
-          ? { since: sinceKey, until: untilKey }
-          : { days: dateRange },
+        body: { since: sinceKey, until: untilKey },
       });
       if (error) throw error;
       if (data?.error) throw new Error(data.error);
@@ -180,12 +199,14 @@ export default function AdminSalesPageStats() {
     acc[row.campaign_id] = current;
     return acc;
   }, {})).sort((a, b) => b.spend - a.spend);
-  const summaryRevenue = metaInsights?.summary?.revenue ?? 0;
+  const paymentSales = metaInsights?.paymentSales;
+  const approvedSales = paymentSales?.configured ? paymentSales.approvedSales ?? 0 : null;
+  const summaryRevenue = paymentSales?.configured ? paymentSales.approvedRevenue ?? 0 : null;
   const summarySpend = metaInsights?.summary?.spend ?? 0;
-  const summaryPurchases = metaInsights?.summary?.purchases ?? 0;
-  const summaryResult = resultAfterAds(summaryRevenue, summarySpend);
-  const summaryRoas = returnOnAdSpend(summaryRevenue, summarySpend);
-  const summaryTicket = averageTicket(summaryRevenue, summaryPurchases);
+  const attributedPurchases = metaInsights?.summary?.purchases ?? 0;
+  const summaryResult = summaryRevenue == null ? null : resultAfterAds(summaryRevenue, summarySpend);
+  const summaryRoas = summaryRevenue == null ? null : returnOnAdSpend(summaryRevenue, summarySpend);
+  const summaryTicket = summaryRevenue == null || approvedSales == null ? null : averageTicket(summaryRevenue, approvedSales);
 
   return (
     <div className="space-y-6 pb-10">
@@ -252,7 +273,7 @@ export default function AdminSalesPageStats() {
         <div>
           <h2 className="text-xl font-bold">Meta Ads</h2>
           <p className="text-sm text-muted-foreground">
-            Investimento e conversões informados pela API de Insights da Meta
+            Investimento e atribuição informados pela Meta; vendas reais confirmadas pelo Mercado Pago
             {dateRange === "all" ? " no período máximo permitido de 37 meses." : dateRange === "custom" ? ` entre ${format(periodStart, "dd/MM/yyyy")} e ${format(periodEnd, "dd/MM/yyyy")}.` : "."}
           </p>
         </div>
@@ -271,14 +292,15 @@ export default function AdminSalesPageStats() {
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
               {[
                 { label: "Investimento", value: money(metaInsights.summary?.spend), icon: DollarSign },
-                { label: "Faturamento atribuído", value: money(summaryRevenue), icon: TrendingUp },
-                { label: "Resultado após anúncios", value: money(summaryResult), icon: DollarSign, valueClass: summaryResult >= 0 ? "text-emerald-500" : "text-destructive" },
+                { label: "Faturamento aprovado", value: money(summaryRevenue), icon: TrendingUp },
+                { label: "Resultado após anúncios", value: money(summaryResult), icon: DollarSign, valueClass: summaryResult != null && summaryResult >= 0 ? "text-emerald-500" : "text-destructive" },
                 { label: "ROAS", value: summaryRoas == null ? "—" : `${summaryRoas.toFixed(2)}x`, icon: TrendingUp },
                 { label: "Ticket médio", value: money(summaryTicket), icon: CreditCard },
                 { label: "Checkouts", value: String(metaInsights.summary?.checkouts ?? 0), icon: ShoppingCart },
                 { label: "Custo por checkout", value: money(metaInsights.summary?.cost_per_checkout), icon: CreditCard },
-                { label: "Vendas", value: String(metaInsights.summary?.purchases ?? 0), icon: TrendingUp },
-                { label: "Custo por venda", value: money(metaInsights.summary?.cost_per_purchase), icon: DollarSign },
+                { label: "Vendas aprovadas", value: approvedSales == null ? "—" : String(paymentSales?.approvedSales ?? 0), icon: TrendingUp },
+                { label: "Custo por venda", value: money(approvedSales ? summarySpend / approvedSales : null), icon: DollarSign },
+                { label: "Compras atribuídas (Meta)", value: String(attributedPurchases), icon: TrendingUp },
               ].map((item) => (
                 <Card key={item.label}>
                   <CardContent className="pt-5">
@@ -290,11 +312,36 @@ export default function AdminSalesPageStats() {
               ))}
             </div>
             <p className="text-xs text-muted-foreground">
-              Resultado após anúncios = faturamento atribuído pela Meta menos investimento. Não desconta taxas do pagamento, impostos, reembolsos ou outros custos.
+              Resultado após anúncios = pagamentos aprovados no Mercado Pago menos investimento. Período em America/Fortaleza. Não desconta taxas, impostos ou outros custos.
             </p>
-            {summaryPurchases > 0 && summaryRevenue === 0 && (
+            {!paymentSales?.configured && (
               <Card className="border-amber-500/30 bg-amber-500/5 p-4 text-sm">
-                A Meta registrou vendas, mas não retornou os valores delas neste período. Isso acontece quando os eventos antigos de compra não enviavam preço e moeda.
+                Não foi possível confirmar as vendas no Mercado Pago: {paymentSales?.error ?? "consulta indisponível"}.
+              </Card>
+            )}
+            {paymentSales?.configured && paymentSales.byStatus && (
+              <Card>
+                <CardHeader>
+                  <CardTitle className="text-lg">Auditoria dos pagamentos</CardTitle>
+                  <CardDescription>
+                    {paymentSales.rawRecords} registros e {paymentSales.distinctPayments} pagamentos distintos. Duplicidade por ID: {paymentSales.duplicates}. Pedidos com nova tentativa: {paymentSales.repeatedOrders} ({paymentSales.duplicateOrders} pagamentos adicionais).
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-3 lg:grid-cols-6">
+                  {[
+                    ["Aprovados", paymentSales.byStatus.approved],
+                    ["Pendentes", paymentSales.byStatus.pending],
+                    ["Expirados", paymentSales.byStatus.expired],
+                    ["Cancelados", paymentSales.byStatus.cancelled],
+                    ["Reembolsados", paymentSales.byStatus.refunded],
+                    ["Testes", paymentSales.byStatus.test],
+                  ].map(([label, value]) => (
+                    <div key={label} className="rounded-lg border p-3">
+                      <p className="text-xs text-muted-foreground">{label}</p>
+                      <p className="text-xl font-black">{value}</p>
+                    </div>
+                  ))}
+                </CardContent>
               </Card>
             )}
             <Card>
@@ -307,8 +354,8 @@ export default function AdminSalesPageStats() {
                   <thead><tr className="border-b text-left text-muted-foreground">
                     <th className="pb-3">Campanha</th><th className="pb-3">Investimento</th>
                     <th className="pb-3">Checkouts</th><th className="pb-3">Custo/checkout</th>
-                    <th className="pb-3">Vendas</th><th className="pb-3">Custo/venda</th>
-                    <th className="pb-3">Faturamento</th><th className="pb-3">Resultado</th><th className="pb-3">ROAS</th>
+                    <th className="pb-3">Compras atribuídas (Meta)</th><th className="pb-3">Custo/atribuição</th>
+                    <th className="pb-3">Valor atribuído</th><th className="pb-3">Resultado atribuído</th><th className="pb-3">ROAS Meta</th>
                   </tr></thead>
                   <tbody className="divide-y">
                     {campaignData.map((row) => (

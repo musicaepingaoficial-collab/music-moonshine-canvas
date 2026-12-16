@@ -2,6 +2,11 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { corsHeadersFor } from "../_shared/cors.ts";
 import { getMetaInsightsSince } from "../_shared/meta-insights-date-range.ts";
+import {
+  aggregatePaymentSales,
+  isPlatformPayment,
+  type PaymentForSalesAudit,
+} from "../_shared/payment-sales.ts";
 
 type MetaAction = { action_type?: string; value?: string };
 type MetaInsightSourceRow = {
@@ -20,6 +25,41 @@ function actionValue(actions: MetaAction[] | undefined, names: string[]) {
       ? total + Number(action.value ?? 0)
       : total;
   }, 0);
+}
+
+async function getMercadoPagoSales(since: string, until: string) {
+  const token = Deno.env.get("MERCADO_PAGO_ACCESS_TOKEN");
+  if (!token) return { configured: false, error: "Mercado Pago não configurado" };
+
+  const start = new Date(`${since}T00:00:00-03:00`);
+  const end = new Date(`${until}T23:59:59.999-03:00`);
+  if ((end.getTime() - start.getTime()) / 86400000 > 366) {
+    return { configured: false, error: "A API do Mercado Pago limita a consulta aos últimos 12 meses" };
+  }
+
+  const payments: PaymentForSalesAudit[] = [];
+  const limit = 100;
+  for (let offset = 0; offset < 1000; offset += limit) {
+    const params = new URLSearchParams({
+      sort: "date_created",
+      criteria: "asc",
+      range: "date_created",
+      begin_date: start.toISOString(),
+      end_date: end.toISOString(),
+      limit: String(limit),
+      offset: String(offset),
+    });
+    const response = await fetch(`https://api.mercadopago.com/v1/payments/search?${params}`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(`Falha ao consultar pagamentos (${response.status})`);
+    const page = (payload.results ?? []) as PaymentForSalesAudit[];
+    payments.push(...page.filter(isPlatformPayment));
+    if (offset + page.length >= Number(payload.paging?.total ?? 0) || page.length < limit) break;
+  }
+
+  return { configured: true, ...aggregatePaymentSales(payments) };
 }
 
 serve(async (req) => {
@@ -50,8 +90,8 @@ serve(async (req) => {
     const customRange = typeof body.since === "string" && typeof body.until === "string";
     const allTime = !customRange && body.days === "all";
     const days = [7, 15, 30, 90].includes(Number(body.days)) ? Number(body.days) : 7;
-    const until = customRange ? new Date(`${body.until}T23:59:59.999Z`) : new Date();
-    const since = customRange ? new Date(`${body.since}T00:00:00.000Z`) : getMetaInsightsSince(until, allTime, days);
+    const until = customRange ? new Date(`${body.until}T23:59:59.999-03:00`) : new Date();
+    const since = customRange ? new Date(`${body.since}T00:00:00.000-03:00`) : getMetaInsightsSince(until, allTime, days);
     if (Number.isNaN(since.getTime()) || Number.isNaN(until.getTime()) || since > until) {
       throw new Error("Período inválido");
     }
@@ -60,17 +100,23 @@ serve(async (req) => {
     }
     const iso = (date: Date) => date.toISOString().slice(0, 10);
 
-    const { data: secrets } = await admin
+    const periodSince = customRange ? body.since : iso(since);
+    const periodUntil = customRange ? body.until : iso(until);
+    const [paymentSales, secretsResult] = await Promise.all([
+      getMercadoPagoSales(periodSince, periodUntil),
+      admin
       .from("pixel_settings_secrets")
       .select("meta_access_token, meta_ad_account_id")
       .order("updated_at", { ascending: false })
       .limit(1)
-      .maybeSingle();
+      .maybeSingle(),
+    ]);
+    const { data: secrets } = secretsResult;
 
     const token = secrets?.meta_access_token?.trim();
     const rawAccount = secrets?.meta_ad_account_id?.trim();
     if (!token || !rawAccount) {
-      return new Response(JSON.stringify({ configured: false, rows: [] }), {
+      return new Response(JSON.stringify({ configured: false, paymentSales, rows: [] }), {
         headers: { ...cors, "Content-Type": "application/json" },
       });
     }
@@ -78,11 +124,18 @@ serve(async (req) => {
     const account = rawAccount.replace(/^act_/, "").replace(/\D/g, "");
     if (!account) throw new Error("ID da conta de anúncios inválido");
 
+    const accountInfoResponse = await fetch(
+      `https://graph.facebook.com/v26.0/act_${account}?fields=timezone_name,timezone_offset_hours_utc&access_token=${token}`,
+    );
+    const accountInfo = accountInfoResponse.ok
+      ? await accountInfoResponse.json().catch(() => ({}))
+      : {};
+
     const params = new URLSearchParams({
       fields: "date_start,date_stop,campaign_id,campaign_name,spend,actions,action_values",
       level: "campaign",
       time_increment: "1",
-      time_range: JSON.stringify({ since: iso(since), until: iso(until) }),
+      time_range: JSON.stringify({ since: periodSince, until: periodUntil }),
       limit: "500",
       access_token: token,
     });
@@ -130,7 +183,14 @@ serve(async (req) => {
 
     return new Response(JSON.stringify({
       configured: true,
-      period: { since: iso(since), until: iso(until) },
+      period: {
+        since: periodSince,
+        until: periodUntil,
+        timezone: "America/Fortaleza",
+        meta_timezone: accountInfo.timezone_name ?? null,
+        meta_utc_offset: accountInfo.timezone_offset_hours_utc ?? null,
+      },
+      paymentSales,
       summary: {
         ...summary,
         cost_per_checkout: summary.checkouts > 0 ? summary.spend / summary.checkouts : null,
