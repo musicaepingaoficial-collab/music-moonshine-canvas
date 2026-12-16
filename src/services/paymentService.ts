@@ -3,6 +3,19 @@ import { supabase } from "@/integrations/supabase/client";
 const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL;
 const ANON_KEY = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
 
+function getMetaCheckoutContext() {
+  const context: { fbp?: string; fbc?: string; client_user_agent?: string } = {};
+  if (typeof document !== "undefined") {
+    for (const part of document.cookie.split(";")) {
+      const [key, ...value] = part.trim().split("=");
+      if (key === "_fbp") context.fbp = decodeURIComponent(value.join("="));
+      if (key === "_fbc") context.fbc = decodeURIComponent(value.join("="));
+    }
+  }
+  if (typeof navigator !== "undefined") context.client_user_agent = navigator.userAgent;
+  return context;
+}
+
 export interface TransparentPaymentData {
   token: string;
   issuer_id: string;
@@ -48,7 +61,7 @@ async function postPayment(body: any, anonymous: boolean): Promise<PaymentRespon
       "Content-Type": "application/json",
       apikey: ANON_KEY,
     },
-    body: JSON.stringify({ ...body, anonymous }),
+    body: JSON.stringify({ ...body, anonymous, ...getMetaCheckoutContext() }),
   });
 
   if (!response.ok) {

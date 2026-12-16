@@ -2,6 +2,7 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { corsHeadersFor } from "../_shared/cors.ts";
 import { getClientIp, rateLimit } from "../_shared/rate-limit.ts";
+import { normalizeEmail, normalizePhone } from "../_shared/meta-user-data.ts";
 
 async function sha256(value: string): Promise<string> {
   const data = new TextEncoder().encode(value.trim().toLowerCase());
@@ -23,6 +24,7 @@ function clientIp(req: Request): string | undefined {
 interface CapiBody {
   event_name: string;
   event_id?: string;
+  event_time?: number;
   event_source_url?: string;
   action_source?: string;
   user_data?: {
@@ -140,8 +142,8 @@ serve(async (req) => {
 
     const ud = body.user_data || {};
     const userData: Record<string, unknown> = {};
-    if (ud.email) userData.em = [await sha256(ud.email)];
-    if (ud.phone) userData.ph = [await sha256(ud.phone.replace(/\D/g, ""))];
+    if (ud.email) userData.em = [await sha256(normalizeEmail(ud.email))];
+    if (ud.phone) userData.ph = [await sha256(normalizePhone(ud.phone))];
     if (ud.external_id) userData.external_id = [await sha256(ud.external_id)];
     if (ud.first_name) userData.fn = [await sha256(ud.first_name)];
     if (ud.last_name) userData.ln = [await sha256(ud.last_name)];
@@ -159,9 +161,18 @@ serve(async (req) => {
     if (ip) userData.client_ip_address = ip;
     if (ua) userData.client_user_agent = ua;
 
+    const nowSeconds = Math.floor(Date.now() / 1000);
+    const eventTime = Number.isInteger(body.event_time) ? Number(body.event_time) : nowSeconds;
+    if (eventTime < nowSeconds - 7 * 24 * 60 * 60 || eventTime > nowSeconds + 5 * 60) {
+      return new Response(JSON.stringify({ error: "event_time outside allowed window" }), {
+        status: 400,
+        headers: { ...cors, "Content-Type": "application/json" },
+      });
+    }
+
     const event = {
       event_name: body.event_name,
-      event_time: Math.floor(Date.now() / 1000),
+      event_time: body.event_time ?? eventTime,
       event_id: body.event_id,
       event_source_url: body.event_source_url,
       action_source: body.action_source || "website",
@@ -181,8 +192,8 @@ serve(async (req) => {
     });
     const fbJson = await fbRes.json().catch(() => ({}));
 
-    // Audit log (fire-and-forget; failures don't affect the response)
-    supabase
+    // Persist the upstream result before answering so delivery can be audited.
+    const { error: auditError } = await supabase
       .from("meta_capi_logs")
       .insert({
         event_name: body.event_name,
@@ -192,8 +203,8 @@ serve(async (req) => {
         events_received: (fbJson as any)?.events_received ?? null,
         response: fbJson,
         error: fbRes.ok ? null : ((fbJson as any)?.error?.message ?? "upstream error"),
-      })
-      .then(() => {}, () => {});
+      });
+    if (auditError) console.error("Meta CAPI audit log failed", auditError.message);
 
     if (!fbRes.ok) {
       console.error("Meta CAPI error", fbRes.status, JSON.stringify(fbJson));

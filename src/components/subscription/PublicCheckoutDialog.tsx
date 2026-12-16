@@ -197,7 +197,7 @@ export function PublicCheckoutDialog({ open, onOpenChange, plan }: Props) {
             });
             
             // Generate a stable event_id for deduplication
-            const purchaseEventId = `pur_${result.id}_${Date.now()}`;
+            const purchaseEventId = `purchase_mp_${result.id}`;
             handlePaymentResult(result, purchaseEventId);
           } catch (err: any) {
             if (err.code === "email_exists") {
@@ -241,7 +241,7 @@ export function PublicCheckoutDialog({ open, onOpenChange, plan }: Props) {
         },
       });
       // Generate a stable event_id for deduplication
-      const purchaseEventId = `pur_${result.id}_${Date.now()}`;
+      const purchaseEventId = `purchase_mp_${result.id}`;
       handlePaymentResult(result, purchaseEventId);
     } catch (err: any) {
       if (err.code === "email_exists") {
@@ -280,7 +280,7 @@ export function PublicCheckoutDialog({ open, onOpenChange, plan }: Props) {
   const trackPurchase = (result: PaymentResponse, eventId?: string) => {
     if (!plan) return;
     const txId = String(result.id);
-    const finalEventId = eventId || txId;
+    const finalEventId = eventId || `purchase_mp_${txId}`;
     trackEvent("purchase", {
       event_id: finalEventId,
       value: plan.price,

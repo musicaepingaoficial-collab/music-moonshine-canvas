@@ -3,6 +3,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { emailTemplate } from "../_shared/templates.ts";
 import { verifyMercadoPagoSignature } from "../_shared/mercado-pago-signature.ts";
 import { buildSubscriptionPaymentConfirmation } from "../_shared/payment-confirmation-email.ts";
+import { paymentEventTime } from "../_shared/meta-user-data.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -210,6 +211,82 @@ serve(async (req) => {
       return out;
     }
 
+    async function deliverMetaPurchase(ref: string): Promise<"sent" | "duplicate"> {
+      const eventId = `purchase_mp_${payment.id}`;
+      const eventTime = paymentEventTime(payment.date_approved || payment.date_created);
+      const paymentKey = String(payment.id);
+      const { data: claimed, error: claimError } = await supabase.rpc("claim_meta_purchase_delivery", {
+        p_payment_id: paymentKey,
+        p_event_id: eventId,
+        p_event_time: new Date(eventTime * 1000).toISOString(),
+      });
+      if (claimError) throw new Error(`meta delivery claim failed: ${claimError.message}`);
+      if (!claimed) return "duplicate";
+
+      const buyer = await resolveBuyer(ref);
+      const metadata = payment.metadata || {};
+      const capiResponse = await fetch(`${Deno.env.get("SUPABASE_URL")}/functions/v1/meta-capi`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")}`,
+        },
+        body: JSON.stringify({
+          event_name: "Purchase",
+          event_time: eventTime,
+          event_id: eventId,
+          action_source: "website",
+          event_source_url: "https://musicaepinga.com.br/",
+          user_data: {
+            email: buyer.email,
+            phone: buyer.whatsapp,
+            external_id: buyer.user_id || buyer.pending_id || undefined,
+            fbp: typeof metadata.fbp === "string" ? metadata.fbp : undefined,
+            fbc: typeof metadata.fbc === "string" ? metadata.fbc : undefined,
+            client_user_agent: typeof metadata.client_user_agent === "string"
+              ? metadata.client_user_agent
+              : undefined,
+          },
+          custom_data: {
+            value: Number(payment.transaction_amount || 0),
+            currency: payment.currency_id || "BRL",
+            order_id: paymentKey,
+            content_ids: buyer.plan_slug ? [buyer.plan_slug] : undefined,
+            content_name: buyer.product_title || buyer.plan_name || "Música e Pinga",
+          },
+        }),
+      });
+
+      const capiResult = await capiResponse.json().catch(() => ({}));
+      if (!capiResponse.ok || capiResult?.ok !== true) {
+        const reason = `Meta CAPI HTTP ${capiResponse.status}`;
+        await supabase.rpc("mark_meta_purchase_failed", { p_payment_id: paymentKey, p_error: reason });
+        throw new Error(reason);
+      }
+
+      const { error: sentError } = await supabase.rpc("mark_meta_purchase_sent", {
+        p_payment_id: paymentKey,
+      });
+      if (sentError) {
+        await supabase.rpc("mark_meta_purchase_failed", {
+          p_payment_id: paymentKey,
+          p_error: "Meta sent but delivery acknowledgement failed",
+        });
+        throw new Error("Meta delivery acknowledgement failed");
+      }
+      return "sent";
+    }
+
+    let approvedMetaDeliveryError: Error | null = null;
+    const webhookAck = (note?: string) => new Response(JSON.stringify({
+      received: !approvedMetaDeliveryError,
+      ...(note ? { note } : {}),
+      ...(approvedMetaDeliveryError ? { retry: "meta_purchase" } : {}),
+    }), {
+      status: approvedMetaDeliveryError ? 502 : 200,
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
+
     // ==== Notificar admin sobre status não-aprovados ====
     // Ignora PIX/boleto que apenas expiraram (não é "recusa" real do banco/cartão)
     const isExpiredOrCancelledByUser =
@@ -343,6 +420,12 @@ serve(async (req) => {
       })();
 
       if (payment.status === "approved") {
+      try {
+        await deliverMetaPurchase(ref);
+      } catch (error) {
+        approvedMetaDeliveryError = error instanceof Error ? error : new Error("Meta delivery failed");
+        console.error("[meta-capi] Purchase delivery failed", approvedMetaDeliveryError.message);
+      }
 
       // ==== Pagamento anônimo (pré-cadastro) ====
       if (ref.startsWith("pending:")) {
@@ -359,9 +442,7 @@ serve(async (req) => {
           .maybeSingle();
 
         if (currentPending?.status === "approved" || currentPending?.status === "claimed") {
-          return new Response(JSON.stringify({ received: true, note: "Already processed" }), {
-            status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" },
-          });
+          return webhookAck("Already processed");
         }
 
         const { error: updErr } = await supabase
@@ -451,9 +532,7 @@ serve(async (req) => {
           console.error("[push pending approved]", err);
         }
 
-        return new Response(JSON.stringify({ received: true }), {
-          status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" },
-        });
+        return webhookAck();
       }
 
       // ==== Compra avulsa de repertório ZIP (prefixo legado pdf:) ====
@@ -519,9 +598,7 @@ serve(async (req) => {
           console.error("[push pdf purchase]", err);
         }
 
-        return new Response(JSON.stringify({ received: true }), {
-          status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" },
-        });
+        return webhookAck();
       }
 
       // ==== Assinatura (fluxo original) ====
@@ -584,9 +661,7 @@ serve(async (req) => {
         }
 
 
-        return new Response(JSON.stringify({ received: true }), {
-          status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" },
-        });
+        return webhookAck();
       }
 
       if (!userId || !planSlug) {
@@ -611,24 +686,23 @@ serve(async (req) => {
         ? new Date("2099-12-31T23:59:59Z")
         : new Date(Date.now() + durationDays * 86400000);
 
-      await supabase
-        .from("assinaturas")
-        .update({ status: "inactive" })
-        .eq("user_id", userId)
-        .eq("status", "active");
-
-      const { data: newSub, error: insertError } = await supabase.from("assinaturas").insert({
-        user_id: userId,
-        plan: planSlug,
-        status: "active",
-        price: Number(plan.price),
-        starts_at: new Date().toISOString(),
-        expires_at: expiresAt.toISOString(),
-      }).select("id").maybeSingle();
+      const { data: activationRows, error: insertError } = await supabase.rpc("activate_paid_subscription_once", {
+        p_user_id: userId,
+        p_plan: planSlug,
+        p_price: Number(plan.price),
+        p_starts_at: new Date().toISOString(),
+        p_expires_at: expiresAt.toISOString(),
+        p_payment_id: String(payment.id),
+      });
+      const activation = Array.isArray(activationRows) ? activationRows[0] : null;
+      const newSub = activation ? { id: activation.subscription_id } : null;
 
       if (insertError) {
         console.error("Insert subscription error:", insertError);
         return new Response("DB error", { status: 500 });
+      }
+      if (!activation?.activated) {
+        return webhookAck("Already processed");
       }
 
       // ---------- Programa de indicações ----------
@@ -773,40 +847,6 @@ serve(async (req) => {
 
       console.log(`Subscription activated for user ${userId}, plan: ${planSlug}`);
 
-      // Meta CAPI Purchase (server-side, deduplicates with client via event_id)
-      try {
-        const { data: profileForCapi } = await supabase
-          .from("profiles")
-          .select("email, whatsapp")
-          .eq("id", userId)
-          .maybeSingle();
-        await fetch(`${Deno.env.get("SUPABASE_URL")}/functions/v1/meta-capi`, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")}`,
-          },
-          body: JSON.stringify({
-            event_name: "Purchase",
-            event_id: String(payment.id),
-            action_source: "website",
-            user_data: {
-              email: profileForCapi?.email,
-              phone: profileForCapi?.whatsapp,
-              external_id: userId,
-            },
-            custom_data: {
-              value: Number(plan.price),
-              currency: payment.currency_id || "BRL",
-              content_ids: [planSlug],
-              content_name: planSlug,
-            },
-          }),
-        });
-      } catch (err) {
-        console.error("[meta-capi] erro:", err);
-      }
-
       const { data: profile } = await supabase
         .from("profiles")
         .select("name, email, whatsapp")
@@ -880,10 +920,7 @@ serve(async (req) => {
 
 
 
-    return new Response(JSON.stringify({ received: true }), {
-      status: 200,
-      headers: { ...corsHeaders, "Content-Type": "application/json" },
-    });
+    return webhookAck();
   } catch (error) {
     console.error("Webhook error:", error);
     return new Response(JSON.stringify({ error: "Webhook error" }), {

@@ -58,6 +58,9 @@ serve(async (req) => {
       device_id,
       anonymous,
       coupon_code,
+      fbp,
+      fbc,
+      client_user_agent,
     } = body;
 
 
@@ -280,7 +283,13 @@ serve(async (req) => {
       },
     };
 
-    if (device_id) paymentPayload.metadata = { device_id };
+    paymentPayload.metadata = {
+      ...(device_id ? { device_id } : {}),
+      ...(typeof fbp === "string" && fbp.startsWith("fb.") ? { fbp: fbp.slice(0, 255) } : {}),
+      ...(typeof fbc === "string" && fbc.startsWith("fb.") ? { fbc: fbc.slice(0, 255) } : {}),
+      ...(typeof client_user_agent === "string" ? { client_user_agent: client_user_agent.slice(0, 500) } : {}),
+      event_source_url: "https://musicaepinga.com.br/",
+    };
 
     if (!isPix) {
       paymentPayload.token = cardToken;

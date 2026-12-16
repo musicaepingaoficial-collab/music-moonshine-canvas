@@ -261,7 +261,7 @@ export function CheckoutForm({ planSlug, planName, planPrice, onBack, onSuccess,
               setStatus("approved");
               const txId = String(result.id);
               trackEvent("purchase", {
-                event_id: txId,
+                event_id: `purchase_mp_${txId}`,
                 value: planPrice,
                 currency: "BRL",
                 transaction_id: txId,
@@ -380,7 +380,7 @@ export function CheckoutForm({ planSlug, planName, planPrice, onBack, onSuccess,
         setStatus("approved");
         const txId = String(result.id);
         trackEvent("purchase", {
-          event_id: txId,
+          event_id: `purchase_mp_${txId}`,
           value: planPrice,
           currency: "BRL",
           transaction_id: txId,
@@ -427,7 +427,7 @@ export function CheckoutForm({ planSlug, planName, planPrice, onBack, onSuccess,
 
         const txId = pixData?.paymentId ? String(pixData.paymentId) : undefined;
         trackEvent("purchase", {
-          event_id: txId,
+          event_id: txId ? `purchase_mp_${txId}` : undefined,
           value: planPrice,
           currency: "BRL",
           transaction_id: txId,
