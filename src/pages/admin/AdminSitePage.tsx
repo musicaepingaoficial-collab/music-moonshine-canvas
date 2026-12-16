@@ -14,20 +14,9 @@ import { toast } from "@/hooks/use-toast";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
+import { formatCpf, isValidCpf, onlyDigits } from "@/lib/validators";
 
 const getErrorMessage = (error: unknown) => error instanceof Error ? error.message : "Ocorreu um erro inesperado.";
-
-const isValidCpf = (value: string) => {
-  const cpf = value.replace(/\D/g, "");
-  if (cpf.length !== 11 || /^(\d)\1{10}$/.test(cpf)) return false;
-  const digit = (size: number) => {
-    let sum = 0;
-    for (let index = 0; index < size; index += 1) sum += Number(cpf[index]) * (size + 1 - index);
-    const remainder = (sum * 10) % 11;
-    return remainder === 10 ? 0 : remainder;
-  };
-  return digit(9) === Number(cpf[9]) && digit(10) === Number(cpf[10]);
-};
 
 const AdminSitePage = () => {
   const queryClient = useQueryClient();
@@ -145,11 +134,11 @@ const AdminSitePage = () => {
           discografias_valor: parseFloat(discografiasValor) || 0,
           sales_video_url: salesVideoUrl || null,
           supplier_name: supplierName.trim() || null,
-          supplier_cpf: supplierCpf || null,
+          supplier_cpf: onlyDigits(supplierCpf) || null,
           supplier_trade_name: supplierTradeName.trim() || null,
           supplier_address: supplierAddress.trim() || null,
           supplier_email: supplierEmail.trim() || null,
-          supplier_phone: supplierPhone.trim() || null,
+          supplier_phone: supplierPhone.trim() || whatsapp.trim() || null,
         },
       });
 
@@ -327,7 +316,8 @@ const AdminSitePage = () => {
                   </div>
                   <div className="space-y-2">
                     <Label htmlFor="supplier-cpf">CPF</Label>
-                    <Input id="supplier-cpf" value={supplierCpf} onChange={(e) => setSupplierCpf(e.target.value.replace(/\D/g, "").slice(0, 11))} inputMode="numeric" placeholder="Somente números" />
+                    <Input id="supplier-cpf" value={formatCpf(supplierCpf)} onChange={(e) => setSupplierCpf(onlyDigits(e.target.value).slice(0, 11))} inputMode="numeric" placeholder="000.000.000-00" />
+                    <p className="text-xs text-muted-foreground">O CPF é validado pelos dígitos verificadores e salvo somente com números.</p>
                   </div>
                   <div className="space-y-2">
                     <Label htmlFor="supplier-trade-name">Marca ou nome comercial</Label>

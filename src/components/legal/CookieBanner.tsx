@@ -23,24 +23,23 @@ export function CookieBanner() {
     <div
       role="dialog"
       aria-live="polite"
-      className="fixed inset-x-3 bottom-3 sm:inset-x-auto sm:right-5 sm:bottom-5 sm:max-w-md z-[60] animate-in fade-in slide-in-from-bottom-4 duration-300"
+      className="fixed inset-x-2 bottom-2 sm:inset-x-auto sm:right-5 sm:bottom-5 sm:max-w-md z-[60] animate-in fade-in slide-in-from-bottom-4 duration-300"
     >
-      <div className="rounded-2xl border border-border/70 bg-card/95 backdrop-blur-xl shadow-2xl p-4 sm:p-5">
+      <div className="rounded-xl border border-border/70 bg-card/95 backdrop-blur-xl shadow-2xl p-3 sm:p-4">
         <div className="flex items-start gap-3">
-          <div className="h-10 w-10 rounded-xl bg-primary/15 flex items-center justify-center shrink-0">
+          <div className="hidden h-9 w-9 rounded-lg bg-primary/15 sm:flex items-center justify-center shrink-0">
             <Cookie className="h-5 w-5 text-primary" />
           </div>
           <div className="flex-1">
             <h3 className="font-semibold text-foreground text-sm sm:text-base">Usamos cookies</h3>
-            <p className="mt-1 text-xs sm:text-sm text-muted-foreground leading-relaxed">
-              Utilizamos cookies essenciais para funcionamento e cookies de análise/marketing
-              para melhorar sua experiência. Veja nossa{" "}
+            <p className="mt-1 text-xs text-muted-foreground leading-relaxed">
+              Cookies essenciais mantêm o site funcionando; os opcionais medem campanhas. Veja a{" "}
               <Link to="/privacidade" className="text-primary underline hover:no-underline">
                 Política de Privacidade
               </Link>
               .
             </p>
-            <div className="mt-3 flex flex-wrap gap-2">
+            <div className="mt-2 flex flex-wrap gap-1.5">
               <Button size="sm" onClick={() => { acceptAll(); close(); }} className="bg-primary hover:bg-primary/90">
                 Aceitar todos
               </Button>

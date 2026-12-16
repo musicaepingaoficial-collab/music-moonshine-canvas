@@ -229,6 +229,12 @@ export function CheckoutForm({ planSlug, planName, planPrice, onBack, onSuccess,
 
           try {
             const formData = cardFormRef.current.getCardFormData();
+            const requestedInstallments = Number(formData.installments) || 1;
+            if (!Number.isInteger(requestedInstallments) || requestedInstallments < 1 || requestedInstallments > 3) {
+              setStatus("idle");
+              setErrorMsg("Escolha entre 1 e 3 parcelas para continuar.");
+              return;
+            }
             
             // Get deviceId for maximum security score
             let deviceId = "";
@@ -245,7 +251,7 @@ export function CheckoutForm({ planSlug, planName, planPrice, onBack, onSuccess,
               issuer_id: formData.issuer_id,
               payment_method_id: formData.payment_method_id,
               transaction_amount: finalPrice,
-              installments: formData.installments,
+              installments: requestedInstallments,
               plan: planSlug,
               device_id: deviceId,
               coupon_code: appliedCoupon?.codigo,
@@ -716,7 +722,7 @@ export function CheckoutForm({ planSlug, planName, planPrice, onBack, onSuccess,
           <select id="mp-installments"
             className="w-full rounded-md border border-border bg-secondary px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary" />
           <p className="text-[10px] text-muted-foreground italic">
-            * Pagamento parcelado em até 12 vezes com juros para o cliente.
+            * Pagamento parcelado em até 3 vezes. As condições aparecem antes da confirmação.
           </p>
         </div>
 

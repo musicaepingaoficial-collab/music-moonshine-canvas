@@ -15,7 +15,12 @@ vi.mock("@/integrations/supabase/client", () => ({ supabase: { auth: { signInWit
 vi.mock("sonner", () => ({ toast: { error: vi.fn(), success: vi.fn(), info: vi.fn() } }));
 
 function checkout(slug = "anual") {
-  return render(<MemoryRouter><PublicCheckoutDialog open onOpenChange={vi.fn()} plan={{ slug, name: slug === "anual" ? "Anual" : "Mensal", price: slug === "anual" ? 97 : 19.9 }} /></MemoryRouter>);
+  const plans = [
+    { slug: "mensal", name: "Mensal", price: 19.9 },
+    { slug: "semestral", name: "Semestral", price: 79.9 },
+    { slug: "anual", name: "Anual", price: 99.9 },
+  ];
+  return render(<MemoryRouter><PublicCheckoutDialog open onOpenChange={vi.fn()} plan={plans.find((item) => item.slug === slug)!} plans={plans} onPlanChange={vi.fn()} /></MemoryRouter>);
 }
 function fill() {
   fireEvent.change(screen.getByLabelText("Nome completo"), { target: { value: "Maria Silva" } });
@@ -28,7 +33,7 @@ beforeEach(() => { vi.stubGlobal("ResizeObserver", class { observe() {} unobserv
 afterEach(cleanup);
 
 describe("Checkout público", () => {
-  it.each([["anual", "R$ 97,00", "1 ano de acesso"], ["mensal", "R$ 19,90", "30 dias de acesso"]])("mantém o total e a duração do plano %s sem urgência artificial", (slug, total, duration) => {
+  it.each([["anual", "R$ 99,90", "1 ano de acesso"], ["semestral", "R$ 79,90", "6 meses de acesso"], ["mensal", "R$ 19,90", "30 dias de acesso"]])("mantém o total e a duração do plano %s sem urgência artificial", (slug, total, duration) => {
     checkout(slug);
     const summary = screen.getByRole("region", { name: "Resumo do pedido" });
     expect(summary).toHaveTextContent(total);
@@ -36,6 +41,8 @@ describe("Checkout público", () => {
     expect(summary).toHaveTextContent("7 dias corridos");
     expect(screen.queryByText(/desconto expira|14 pessoas/i)).not.toBeInTheDocument();
     expect(screen.getByLabelText("E-mail", { exact: true })).toHaveAttribute("autocomplete", "email");
+    expect(screen.getAllByRole("textbox")[0]).toHaveAttribute("type", "email");
+    expect(screen.getByRole("button", { name: `Continuar para pagamento • ${total}` })).toBeInTheDocument();
   });
   it("mostra erro persistente e permite repetir a verificação do e-mail", async () => {
     mocks.checkEmail.mockRejectedValueOnce(new Error("offline"));
@@ -57,7 +64,7 @@ describe("Checkout público", () => {
     fireEvent.click(screen.getByRole("button", { name: /Continuar para pagamento/ }));
     await screen.findByText("Escolha como pagar");
     expect(mocks.track).toHaveBeenCalledTimes(1);
-    expect(mocks.track).toHaveBeenCalledWith("initiate_checkout", expect.objectContaining({ value: 97, currency: "BRL", content_ids: ["anual"] }));
+    expect(mocks.track).toHaveBeenCalledWith("initiate_checkout", expect.objectContaining({ value: 99.9, currency: "BRL", content_ids: ["anual"] }));
   });
   it("exibe PIX copia e cola sem declarar compra antes da aprovação", async () => {
     mocks.createPix.mockResolvedValue({ id: 42, status: "pending", qr_code: "pix-code", pending_id: "pending", claim_token: "token" });

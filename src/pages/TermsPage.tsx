@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import { ArrowLeft, AlertTriangle } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useSiteSettings } from "@/hooks/useSiteSettings";
 import logo from "@/assets/logo.webp";
@@ -7,14 +7,7 @@ import logo from "@/assets/logo.webp";
 const formatCpf = (value: string) => value.replace(/\D/g, "").replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, "$1.$2.$3-$4");
 
 export default function TermsPage() {
-  const { data: settings, isLoading } = useSiteSettings();
-  const supplierFields = [
-    ["Nome civil completo", settings?.supplier_name],
-    ["CPF", settings?.supplier_cpf],
-    ["Endereço físico completo", settings?.supplier_address],
-    ["E-mail de atendimento", settings?.supplier_email],
-    ["Telefone de atendimento", settings?.supplier_phone],
-  ].filter(([, value]) => !value).map(([label]) => label);
+  const { data: settings } = useSiteSettings();
   const tradeName = settings?.supplier_trade_name || "Música e Pinga";
   const phoneDigits = settings?.supplier_phone?.replace(/\D/g, "") || "";
 
@@ -36,34 +29,20 @@ export default function TermsPage() {
 
       <main className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
         <h1 className="text-3xl sm:text-4xl font-bold tracking-tight mb-2">Termos de Uso e Compra</h1>
-        <p className="text-sm text-muted-foreground mb-8">Versão 2.0 — última atualização: 03/12/2026</p>
-
-        {!isLoading && supplierFields.length > 0 && <div className="mb-8 rounded-xl border border-amber-500/40 bg-amber-500/10 p-4">
-          <div className="flex gap-3">
-            <AlertTriangle className="h-5 w-5 shrink-0 text-amber-500 mt-0.5" />
-            <div>
-              <p className="font-semibold text-amber-700 dark:text-amber-300">Dados obrigatórios antes da publicação</p>
-              <p className="text-sm text-muted-foreground mt-1">
-                Preencha no Super Admin as informações abaixo antes de divulgar ou vender por esta página:
-              </p>
-              <ul className="list-disc pl-5 mt-2 text-sm">
-                {supplierFields.map((field) => <li key={field}>PREENCHER: {field}</li>)}
-              </ul>
-            </div>
-          </div>
-        </div>}
+        <p className="text-sm text-muted-foreground mb-8">Versão 2.1 — última atualização: 16/12/2026</p>
 
         <div className="prose prose-invert max-w-none space-y-6 text-sm sm:text-base leading-relaxed text-foreground/90">
           <section>
             <h2 className="text-xl font-semibold text-foreground mt-6 mb-2">1. Identificação e contato</h2>
             <p>
-              Estes Termos regulam os serviços oferecidos por <strong>{settings?.supplier_name || "FORNECEDOR A PREENCHER"}</strong>,
-              pessoa física inscrita no CPF sob o nº <strong>{settings?.supplier_cpf ? formatCpf(settings.supplier_cpf) : "PREENCHER"}</strong>,
-              que atua sob a marca <strong>{tradeName}</strong> e é responsável pela plataforma Repertório Música e Pinga.
+              Estes Termos regulam os serviços oferecidos pela plataforma <strong>{tradeName}</strong>
+              {settings?.supplier_name && <> de responsabilidade de <strong>{settings.supplier_name}</strong></>}
+              {settings?.supplier_cpf && <>, pessoa física inscrita no CPF sob o nº <strong>{formatCpf(settings.supplier_cpf)}</strong></>},
+              responsável pela plataforma Repertório Música e Pinga.
             </p>
             <ul className="list-disc pl-6 space-y-1">
-              <li>Endereço físico: {settings?.supplier_address || "PREENCHER NO SUPER ADMIN"}.</li>
-              <li>Atendimento, suporte e cancelamento: {settings?.supplier_email ? <a className="text-primary underline" href={`mailto:${settings.supplier_email}`}>{settings.supplier_email}</a> : "PREENCHER E-MAIL"} ou telefone {settings?.supplier_phone ? <a className="text-primary underline" href={`https://wa.me/${phoneDigits}`} target="_blank" rel="noreferrer">{settings.supplier_phone}</a> : "PREENCHER TELEFONE"}.</li>
+              {settings?.supplier_address && <li>Endereço físico: {settings.supplier_address}.</li>}
+              {settings?.supplier_email && <li>Atendimento, suporte e cancelamento: <a className="text-primary underline" href={`mailto:${settings.supplier_email}`}>{settings.supplier_email}</a>{settings?.supplier_phone && <> ou <a className="text-primary underline" href={`https://wa.me/${phoneDigits}`} target="_blank" rel="noreferrer">{settings.supplier_phone}</a></>}.</li>}
               <li>Privacidade e dados pessoais: <a className="text-primary underline" href="mailto:privacidade@musicaepinga.com.br">privacidade@musicaepinga.com.br</a>.</li>
             </ul>
           </section>
@@ -112,7 +91,7 @@ export default function TermsPage() {
           <section>
             <h2 className="text-xl font-semibold text-foreground mt-6 mb-2">5. Planos, compras e pagamento</h2>
             <ul className="list-disc pl-6 space-y-1">
-              <li>Os planos atualmente ofertados ao público são o mensal e o anual, pelos valores exibidos antes da contratação.</li>
+              <li>Os planos atualmente ofertados ao público são o mensal, o semestral e o anual, pelos valores exibidos antes da contratação.</li>
               <li>Repertórios avulsos possuem preço próprio, informado na respectiva oferta.</li>
               <li>O pagamento é processado pelo Mercado Pago nas modalidades apresentadas no checkout.</li>
               <li>O acesso ou download é liberado após a confirmação do pagamento pelo processador.</li>

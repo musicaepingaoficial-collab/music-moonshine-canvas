@@ -84,6 +84,7 @@ serve(async (req) => {
 
     const paymentMethodId = String(payment_method_id || "").trim();
     const isPix = paymentMethodId === "pix";
+    const requestedInstallments = Number(installments) || 1;
     const payerEmail = String(payer?.email || user?.email || "").trim().toLowerCase();
 
     if (!plan || !paymentMethodId) {
@@ -95,6 +96,13 @@ serve(async (req) => {
 
     if (!isPix && !cardToken) {
       return new Response(JSON.stringify({ error: "Dados de cartão incompletos" }), {
+        status: 400,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+    if (!isPix && (!Number.isInteger(requestedInstallments) || requestedInstallments < 1 || requestedInstallments > 3)) {
+      return new Response(JSON.stringify({ error: "O cartão permite de 1 a 3 parcelas." }), {
         status: 400,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
@@ -293,7 +301,7 @@ serve(async (req) => {
 
     if (!isPix) {
       paymentPayload.token = cardToken;
-      paymentPayload.installments = Number(installments) || 1;
+      paymentPayload.installments = requestedInstallments;
       paymentPayload.issuer_id = issuer_id || undefined;
     } else {
       paymentPayload.payment_type_id = "bank_transfer";

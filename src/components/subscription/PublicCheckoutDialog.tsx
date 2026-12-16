@@ -27,12 +27,14 @@ interface Props {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   plan: { slug: string; name: string; price: number } | null;
+  plans?: { slug: string; name: string; price: number }[];
+  onPlanChange?: (plan: { slug: string; name: string; price: number }) => void;
 }
 
 type Step = "form" | "payment" | "pix-wait" | "set-password";
 type PayMethod = "card" | "pix";
 
-export function PublicCheckoutDialog({ open, onOpenChange, plan }: Props) {
+export function PublicCheckoutDialog({ open, onOpenChange, plan, plans = [], onPlanChange }: Props) {
   const navigate = useNavigate();
   const [step, setStep] = useState<Step>("form");
   const [submitting, setSubmitting] = useState(false);
@@ -166,6 +168,16 @@ export function PublicCheckoutDialog({ open, onOpenChange, plan }: Props) {
             if (emailEl && !emailEl.value) emailEl.value = email.trim();
             if (nameEl && !nameEl.value) nameEl.value = trimmedName;
             if (idNumEl && !idNumEl.value) idNumEl.value = cpfDigits;
+            const installmentsEl = document.getElementById("mp-installments") as HTMLSelectElement | null;
+            if (installmentsEl) {
+              const keepThreeInstallments = () => {
+                Array.from(installmentsEl.options).forEach((option) => {
+                  if (Number(option.value) > 3) option.remove();
+                });
+              };
+              keepThreeInstallments();
+              new MutationObserver(keepThreeInstallments).observe(installmentsEl, { childList: true });
+            }
           } catch {}
         },
         onSubmit: async (event: Event) => {
@@ -173,6 +185,7 @@ export function PublicCheckoutDialog({ open, onOpenChange, plan }: Props) {
           setSubmitting(true);
           try {
             const formData = cardFormRef.current.getCardFormData();
+            if (Number(formData.installments) > 3) throw new Error("Escolha até 3 parcelas.");
             let deviceId = "";
             try {
               await loadMercadoPagoSdk();
@@ -371,6 +384,8 @@ export function PublicCheckoutDialog({ open, onOpenChange, plan }: Props) {
     "pix-wait": "Aguardando pagamento",
     "set-password": "Crie sua senha",
   };
+  const durationLabel = plan.slug === "anual" ? "1 ano de acesso" : plan.slug === "semestral" ? "6 meses de acesso" : "30 dias de acesso";
+  const formattedPrice = `R$ ${plan.price.toFixed(2).replace(".", ",")}`;
 
   return (
     <Dialog open={open} onOpenChange={handleClose}>
@@ -386,8 +401,18 @@ export function PublicCheckoutDialog({ open, onOpenChange, plan }: Props) {
             <span className="font-semibold">Plano {plan.name}</span>
             <span className="shrink-0 font-bold">R$ {plan.price.toFixed(2).replace(".", ",")}</span>
           </div>
-          <p className="mt-1 text-muted-foreground">{plan.slug === "anual" ? "1 ano de acesso" : "30 dias de acesso"} · Valor total do plano</p>
+          <p className="mt-1 text-muted-foreground">{durationLabel} · Valor total do plano</p>
           <p className="mt-2 text-xs text-muted-foreground">7 dias corridos para solicitar cancelamento e devolução pelo atendimento.</p>
+          {plans.length > 1 && step === "form" && (
+            <div className="mt-3 grid grid-cols-3 gap-1" aria-label="Trocar plano">
+              {plans.map((item) => (
+                <button key={item.slug} type="button" onClick={() => onPlanChange?.(item)}
+                  className={`rounded-md border px-2 py-2 text-[11px] font-semibold ${item.slug === plan.slug ? "border-primary bg-primary/15 text-primary" : "border-border"}`}>
+                  {item.name}<span className="block">R$ {item.price.toFixed(2).replace(".", ",")}</span>
+                </button>
+              ))}
+            </div>
+          )}
         </section>
         <CheckoutPresence active={open && step !== "set-password"} />
 
@@ -399,6 +424,12 @@ export function PublicCheckoutDialog({ open, onOpenChange, plan }: Props) {
             <p className="text-xs text-muted-foreground">Já tem conta? <Link to={`/login?redirect=/planos?plano=${plan.slug}`} className="text-primary underline">Entre para continuar</Link>.</p>
             {formError && <p id="pc-error" role="alert" className="rounded-md bg-destructive/10 p-3 text-sm text-destructive">{formError}</p>}
             <div className="space-y-1.5">
+              <Label htmlFor="pc-email">E-mail</Label>
+              <Input id="pc-email" name="email" autoComplete="email" autoCapitalize="none" spellCheck={false} aria-describedby="pc-email-help" className="text-base" type="email" value={email}
+                onChange={(e) => setEmail(e.target.value)} placeholder="seu@email.com" required />
+              <p id="pc-email-help" className="text-xs text-muted-foreground">É com este e-mail que você acessa o painel. Confira a digitação.</p>
+            </div>
+            <div className="space-y-1.5">
               <Label htmlFor="pc-name">Nome completo</Label>
               <Input id="pc-name" name="name" autoComplete="name" className="text-base" value={name} onChange={(e) => setName(e.target.value)}
                 placeholder="Nome e sobrenome" required />
@@ -409,7 +440,7 @@ export function PublicCheckoutDialog({ open, onOpenChange, plan }: Props) {
                 onChange={(e) => setCpf(formatCpf(e.target.value))}
                 placeholder="000.000.000-00" required />
               <p id="pc-cpf-help" className="text-xs text-muted-foreground mt-1">
-                O CPF é necessário para processar seu pagamento.
+                CPF e WhatsApp identificam o pagamento e permitem ajudar você com o acesso.
               </p>
             </div>
             <div className="space-y-1.5">
@@ -418,14 +449,6 @@ export function PublicCheckoutDialog({ open, onOpenChange, plan }: Props) {
                 onChange={(e) => setWhatsapp(formatWhatsApp(e.target.value))}
                 placeholder="(11) 99999-9999" required />
             </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="pc-email">E-mail</Label>
-              <Input id="pc-email" name="email" autoComplete="email" autoCapitalize="none" spellCheck={false} aria-describedby="pc-email-help" className="text-base" type="email" value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="seu@email.com" required />
-              <p id="pc-email-help" className="text-xs text-muted-foreground">Use um e-mail que você acessa. Ele será seu login.</p>
-            </div>
-
             <div className="flex items-start gap-2 pt-1">
               <Checkbox id="pc-terms" checked={acceptedTerms}
                 onCheckedChange={(v) => setAcceptedTerms(v === true)} className="mt-0.5" />
@@ -438,7 +461,7 @@ export function PublicCheckoutDialog({ open, onOpenChange, plan }: Props) {
             </div>
 
             <Button type="submit" disabled={submitting || !acceptedTerms} className="w-full gap-2 mt-2 h-12 text-base font-bold bg-green-600 hover:bg-green-700 text-white">
-              {submitting ? <Loader2 className="h-5 w-5 animate-spin" /> : (<><Lock className="h-4 w-4" /> Continuar para pagamento</>)}
+              {submitting ? <Loader2 className="h-5 w-5 animate-spin" /> : (<><Lock className="h-4 w-4" /> Continuar para pagamento • {formattedPrice}</>)}
             </Button>
             <p className="text-center text-xs text-muted-foreground">
               Você escolherá PIX ou cartão na próxima etapa.
@@ -453,6 +476,11 @@ export function PublicCheckoutDialog({ open, onOpenChange, plan }: Props) {
         {/* ---------- ETAPA 2 ---------- */}
         {step === "payment" && (
           <div className="space-y-4">
+            <div className="rounded-lg border border-primary/25 bg-primary/5 p-3 text-xs text-muted-foreground">
+              <p className="font-semibold text-foreground">Pagamento processado pelo Mercado Pago</p>
+              <p className="mt-1 flex items-center gap-2"><QrCode className="h-3.5 w-3.5" /> PIX <CreditCard className="ml-2 h-3.5 w-3.5" /> Cartão em até 3x</p>
+              <p className="mt-1">Não armazenamos os dados do seu cartão.</p>
+            </div>
             <div className="flex items-center gap-2">
               <Button variant="ghost" size="icon" onClick={() => setStep("form")} disabled={submitting} aria-label="Voltar aos dados" className="h-11 w-11">
                 <ArrowLeft className="h-4 w-4" />
@@ -494,7 +522,7 @@ export function PublicCheckoutDialog({ open, onOpenChange, plan }: Props) {
                 <div className="space-y-1">
                   <select id="mp-installments" aria-label="Parcelas" className="h-10 w-full rounded-md border border-border bg-secondary px-3 text-sm" />
                   <p className="text-[10px] text-amber-500 font-medium px-1">
-                    * Parcelamento em até 12x com juros para o cliente.
+                    * Parcelamento em até 3x. As condições aparecem antes da confirmação.
                   </p>
                 </div>
                 <Button type="submit" disabled={submitting} className="w-full gap-2">
