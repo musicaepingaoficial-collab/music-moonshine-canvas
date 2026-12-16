@@ -55,6 +55,7 @@ type MetaInsights = {
   paymentSales?: {
     configured: boolean;
     error?: string;
+    period?: { since: string; until: string; limited: boolean };
     rawRecords?: number;
     distinctPayments?: number;
     duplicates?: number;
@@ -325,6 +326,9 @@ export default function AdminSalesPageStats() {
                   <CardTitle className="text-lg">Auditoria dos pagamentos</CardTitle>
                   <CardDescription>
                     {paymentSales.rawRecords} registros e {paymentSales.distinctPayments} pagamentos distintos. Duplicidade por ID: {paymentSales.duplicates}. Pedidos com nova tentativa: {paymentSales.repeatedOrders} ({paymentSales.duplicateOrders} pagamentos adicionais).
+                    {paymentSales.period?.limited && (
+                      <> Dados financeiros de {format(new Date(`${paymentSales.period.since}T12:00:00`), "dd/MM/yyyy")} a {format(new Date(`${paymentSales.period.until}T12:00:00`), "dd/MM/yyyy")}, limite permitido pelo Mercado Pago. Os dados da Meta permanecem no período completo selecionado.</>
+                    )}
                   </CardDescription>
                 </CardHeader>
                 <CardContent className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-3 lg:grid-cols-6">

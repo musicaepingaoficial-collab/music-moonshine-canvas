@@ -18,5 +18,7 @@ describe("contador de vendas aprovadas", () => {
     expect(edge).toContain("/v1/payments/search");
     expect(edge).toContain("preferredPurchaseValue(row.actions)");
     expect(edge).not.toContain('actionValue(row.actions, ["purchase"])');
+    expect(edge).toContain("getMercadoPagoRange(periodSince, periodUntil)");
+    expect(edge).not.toContain("A API do Mercado Pago limita a consulta aos últimos 12 meses");
   });
 });

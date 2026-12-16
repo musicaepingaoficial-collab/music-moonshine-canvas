@@ -21,3 +21,14 @@ export function isMetaInsightsRangeAllowed(since: Date, until: Date) {
   earliestDay.setUTCMonth(earliestDay.getUTCMonth() - 37);
   return fortalezaDate(since) >= earliestDay.toISOString().slice(0, 10);
 }
+
+export function getMercadoPagoRange(since: string, until: string) {
+  const earliest = new Date(`${until}T12:00:00.000Z`);
+  earliest.setUTCFullYear(earliest.getUTCFullYear() - 1);
+  const earliestKey = earliest.toISOString().slice(0, 10);
+  return {
+    since: since < earliestKey ? earliestKey : since,
+    until,
+    limited: since < earliestKey,
+  };
+}

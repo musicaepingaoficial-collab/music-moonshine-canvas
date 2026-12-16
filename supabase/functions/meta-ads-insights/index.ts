@@ -1,7 +1,11 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { corsHeadersFor } from "../_shared/cors.ts";
-import { getMetaInsightsSince, isMetaInsightsRangeAllowed } from "../_shared/meta-insights-date-range.ts";
+import {
+  getMercadoPagoRange,
+  getMetaInsightsSince,
+  isMetaInsightsRangeAllowed,
+} from "../_shared/meta-insights-date-range.ts";
 import {
   aggregatePaymentSales,
   isPlatformPayment,
@@ -41,9 +45,6 @@ async function getMercadoPagoSales(since: string, until: string) {
 
   const start = new Date(`${since}T00:00:00-03:00`);
   const end = new Date(`${until}T23:59:59.999-03:00`);
-  if ((end.getTime() - start.getTime()) / 86400000 > 366) {
-    return { configured: false, error: "A API do Mercado Pago limita a consulta aos últimos 12 meses" };
-  }
 
   const payments: PaymentForSalesAudit[] = [];
   const limit = 100;
@@ -106,8 +107,10 @@ serve(async (req) => {
 
     const periodSince = customRange ? body.since : iso(since);
     const periodUntil = customRange ? body.until : iso(until);
+    const paymentPeriod = getMercadoPagoRange(periodSince, periodUntil);
     const [paymentSales, secretsResult] = await Promise.all([
-      getMercadoPagoSales(periodSince, periodUntil),
+      getMercadoPagoSales(paymentPeriod.since, paymentPeriod.until)
+        .then((sales) => ({ ...sales, period: paymentPeriod })),
       admin
       .from("pixel_settings_secrets")
       .select("meta_access_token, meta_ad_account_id")

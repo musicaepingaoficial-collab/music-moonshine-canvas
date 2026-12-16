@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { getMetaInsightsSince, isMetaInsightsRangeAllowed } from "../../supabase/functions/_shared/meta-insights-date-range";
+import {
+  getMercadoPagoRange,
+  getMetaInsightsSince,
+  isMetaInsightsRangeAllowed,
+} from "../../supabase/functions/_shared/meta-insights-date-range";
 
 describe("getMetaInsightsSince", () => {
   it("limita o período completo aos 37 meses aceitos pela Meta", () => {
@@ -13,5 +17,13 @@ describe("getMetaInsightsSince", () => {
       new Date("2023-11-16T03:00:00.000Z"),
       new Date("2026-12-17T02:59:59.999Z"),
     )).toBe(true);
+  });
+
+  it("limita apenas o Mercado Pago aos 12 meses sem invalidar o período da Meta", () => {
+    expect(getMercadoPagoRange("2023-11-16", "2026-12-16")).toEqual({
+      since: "2025-12-16",
+      until: "2026-12-16",
+      limited: true,
+    });
   });
 });
