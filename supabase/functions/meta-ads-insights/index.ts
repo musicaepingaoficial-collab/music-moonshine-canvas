@@ -27,6 +27,14 @@ function actionValue(actions: MetaAction[] | undefined, names: string[]) {
   }, 0);
 }
 
+function preferredPurchaseValue(actions: MetaAction[] | undefined) {
+  for (const type of ["offsite_conversion.fb_pixel_purchase", "omni_purchase", "purchase"]) {
+    const action = (actions ?? []).find((candidate) => candidate.action_type === type);
+    if (action) return Number(action.value ?? 0);
+  }
+  return 0;
+}
+
 async function getMercadoPagoSales(since: string, until: string) {
   const token = Deno.env.get("MERCADO_PAGO_ACCESS_TOKEN");
   if (!token) return { configured: false, error: "Mercado Pago não configurado" };
@@ -78,12 +86,8 @@ serve(async (req) => {
     if (!user) throw new Error("Não autenticado");
 
     const admin = createClient(url, serviceKey);
-    const { data: role } = await admin
-      .from("user_roles")
-      .select("id")
-      .eq("user_id", user.id)
-      .eq("role", "admin")
-      .maybeSingle();
+    const { data: role } = await admin.from("user_roles").select("id")
+      .eq("user_id", user.id).eq("role", "admin").maybeSingle();
     if (!role) throw new Error("Acesso negado");
 
     const body = await req.json().catch(() => ({}));
@@ -158,8 +162,8 @@ serve(async (req) => {
 
     const rows = sourceRows.map((row) => {
       const checkouts = actionValue(row.actions, ["initiate_checkout", "initiated_checkout"]);
-      const purchases = actionValue(row.actions, ["purchase"]);
-      const revenue = actionValue(row.action_values, ["purchase"]);
+      const purchases = preferredPurchaseValue(row.actions);
+      const revenue = preferredPurchaseValue(row.action_values);
       const spend = Number(row.spend ?? 0);
       return {
         date: row.date_start,
@@ -173,6 +177,16 @@ serve(async (req) => {
         cost_per_purchase: purchases > 0 ? spend / purchases : null,
       };
     });
+
+    const metaPurchaseActions = sourceRows.reduce<Record<string, number>>((acc, row) => {
+      for (const action of row.actions ?? []) {
+        const type = action.action_type ?? "";
+        if (type === "purchase" || type.endsWith("_purchase")) {
+          acc[type] = (acc[type] ?? 0) + Number(action.value ?? 0);
+        }
+      }
+      return acc;
+    }, {});
 
     const summary = rows.reduce((acc, row) => ({
       spend: acc.spend + row.spend,
@@ -191,6 +205,7 @@ serve(async (req) => {
         meta_utc_offset: accountInfo.timezone_offset_hours_utc ?? null,
       },
       paymentSales,
+      diagnostics: { meta_purchase_actions: metaPurchaseActions },
       summary: {
         ...summary,
         cost_per_checkout: summary.checkouts > 0 ? summary.spend / summary.checkouts : null,

@@ -16,5 +16,7 @@ describe("contador de vendas aprovadas", () => {
   it("consolida pagamentos do Mercado Pago por ID e status", () => {
     expect(edge).toContain("aggregatePaymentSales");
     expect(edge).toContain("/v1/payments/search");
+    expect(edge).toContain("preferredPurchaseValue(row.actions)");
+    expect(edge).not.toContain('actionValue(row.actions, ["purchase"])');
   });
 });
