@@ -19,8 +19,12 @@ export function MaintenanceGate({ children }: MaintenanceGateProps) {
   const isAllowed =
     allowedPaths.some((p) => location.pathname.startsWith(p)) ||
     location.pathname === "/completar-perfil";
+  const isSalesLanding = location.pathname === "/";
 
   if (settingsLoading || authLoading || (adminLoading && user)) {
+    // A página de vendas já possui conteúdo público e não deve ser escondida
+    // por uma tela de carregamento enquanto as configurações são consultadas.
+    if (isSalesLanding) return <>{children}</>;
     return (
       <div className="flex min-h-screen items-center justify-center bg-background">
         <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />

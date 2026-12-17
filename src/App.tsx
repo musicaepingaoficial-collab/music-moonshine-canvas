@@ -20,8 +20,8 @@ import { CookieBanner } from "@/components/legal/CookieBanner";
 import { CookiePreferencesDialog } from "@/components/legal/CookiePreferencesDialog";
 import { ReferralTracker } from "@/components/referrals/ReferralTracker";
 import { Loader2 } from "lucide-react";
+import LandingPage from "./pages/LandingPage";
 
-const LandingPage = lazy(() => import("./pages/LandingPage"));
 const PrivacyPage = lazy(() => import("./pages/PrivacyPage"));
 const TermsPage = lazy(() => import("./pages/TermsPage"));
 const LoginPage = lazy(() => import("./pages/LoginPage"));

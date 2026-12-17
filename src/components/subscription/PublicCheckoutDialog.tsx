@@ -460,7 +460,7 @@ export function PublicCheckoutDialog({ open, onOpenChange, plan, plans = [], onP
               </label>
             </div>
 
-            <Button type="submit" disabled={submitting || !acceptedTerms} className="w-full gap-2 mt-2 h-12 text-base font-bold bg-green-600 hover:bg-green-700 text-white">
+            <Button type="submit" disabled={submitting || !acceptedTerms} className="w-full gap-2 mt-2 h-12 text-base font-bold bg-green-600 hover:bg-green-700 text-white disabled:bg-muted disabled:text-muted-foreground disabled:opacity-60 disabled:cursor-not-allowed">
               {submitting ? <Loader2 className="h-5 w-5 animate-spin" /> : (<><Lock className="h-4 w-4" /> Continuar para pagamento • {formattedPrice}</>)}
             </Button>
             <p className="text-center text-xs text-muted-foreground">

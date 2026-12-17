@@ -16,4 +16,12 @@ describe("oferta e checkout dos planos", () => {
     const payment = read("supabase/functions/create-payment/index.ts");
     expect(payment).toContain("requestedInstallments > 3");
   });
+
+  it("entrega a página inicial sem depender do carregador de rota", () => {
+    const app = read("src/App.tsx");
+    const maintenanceGate = read("src/components/auth/MaintenanceGate.tsx");
+    expect(app).toContain('import LandingPage from "./pages/LandingPage"');
+    expect(app).not.toContain('const LandingPage = lazy(() => import("./pages/LandingPage"))');
+    expect(maintenanceGate).toContain("if (isSalesLanding) return <>{children}</>");
+  });
 });

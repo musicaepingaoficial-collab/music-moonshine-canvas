@@ -52,7 +52,7 @@ const GENRES = [
 const PROBLEMS = [
   { icon: Clock, title: "Horas perdidas procurando", desc: "Você gasta seu tempo precioso garimpando músicas em sites duvidosos." },
   { icon: XCircle, title: "Links quebrados o tempo todo", desc: "Acha a música, clica para baixar e o link não funciona. De novo." },
-  { icon: Music2, title: "Qualidade ruim", desc: "Arquivos em 128kbps, com vinheta, cortados ou com áudio péssimo." },
+  { icon: Music2, title: "Arquivos difíceis de usar", desc: "Faixas com vinheta, cortes, links quebrados ou nomes desorganizados atrapalham na hora de tocar." },
   { icon: Library, title: "Tudo desorganizado", desc: "Pastas confusas, sem capa, sem ordem. Um caos para tocar no evento." },
   { icon: RefreshCw, title: "Nunca atualizado", desc: "Quando você acha o site bom, ele para de receber músicas novas." },
   { icon: Smartphone, title: "Não funciona no celular", desc: "Sites travam no mobile, anúncios pop-up por todo lado, baixar é um inferno." },
@@ -74,9 +74,13 @@ const FAQ = [
   { q: "Qual é a qualidade dos MP3?", a: "A qualidade é mista: o acervo possui arquivos em 128 kbps e 320 kbps." },
   { q: "Em quantos aparelhos posso usar?", a: "A conta pode ser usada em um aparelho por vez." },
   { q: "O PIX libera o acesso em quanto tempo?", a: "A liberação é automática assim que o Mercado Pago confirma o PIX, normalmente de forma instantânea." },
-  { q: "O cartão parcela em quantas vezes?", a: "O pagamento no cartão pode ser feito em até 3 vezes pelo Mercado Pago." },
+  { q: "O cartão parcela em quantas vezes?", a: "O pagamento no cartão pode ser feito em até 3 vezes. Pode haver juros, e o Mercado Pago mostra as parcelas e o valor total antes da confirmação." },
   { q: "O que são as discografias?", a: "São discografias completas de vários artistas, organizadas em arquivos ZIP prontos para baixar. Estão inclusas no plano anual." },
   { q: "Qual é o horário do suporte?", a: "O suporte pelo WhatsApp funciona de segunda a sábado, das 8h às 18h." },
+  { q: "Posso passar as músicas para um pendrive?", a: "Sim. Depois de baixar os arquivos para seu aparelho, você pode copiá-los para um pendrive." },
+  { q: "Como recebo o acesso e crio minha senha?", a: "Após a confirmação do pagamento, você cria sua senha no próprio checkout e entra no painel com o e-mail informado na compra." },
+  { q: "Funciona no celular?", a: "Sim. O painel funciona pelo navegador do celular, sem precisar instalar aplicativo." },
+  { q: "Como funciona a garantia de 7 dias?", a: "Você pode solicitar o cancelamento em até 7 dias corridos após a compra pelo e-mail ou WhatsApp de suporte. O estorno é solicitado no mesmo meio de pagamento." },
 ];
 
 type SalesRepertorio = {
@@ -93,6 +97,10 @@ type SalesRepertorio = {
 
 type SalesPlan = Tables<"planos">;
 
+const formatTrackCount = (count: number) => new Intl.NumberFormat("pt-BR").format(count);
+const cleanTrackExample = (value: string) => value.replace(/^\s*\d+[.)-]?\s*/, "").replace(/\s+/g, " ").trim();
+const isUsefulTrackExample = (value: string) => value.includes(" — ") && !/desconhecid[oa]/i.test(value);
+
 const fadeUp = {
   initial: { opacity: 0, y: 24 },
   whileInView: { opacity: 1, y: 0 },
@@ -107,7 +115,8 @@ export default function LandingPage() {
   const [scrolled, setScrolled] = useState(false);
   const [checkoutPlan, setCheckoutPlan] = useState<{ slug: string; name: string; price: number } | null>(null);
   const { data: siteSettings } = useSiteSettings();
-  const waNumber = (siteSettings?.whatsapp_number || "").replace(/\D/g, "");
+  const officialWhatsApp = siteSettings?.whatsapp_number || siteSettings?.supplier_phone || "";
+  const waNumber = officialWhatsApp.replace(/\D/g, "");
   const waLink = waNumber
     ? `https://wa.me/${waNumber}?text=${encodeURIComponent("Olá, quero saber mais sobre o painel")}`
     : null;
@@ -131,6 +140,20 @@ export default function LandingPage() {
 
   const embedUrl = siteSettings?.sales_video_url ? getEmbedUrl(siteSettings.sales_video_url) : null;
   const isDirectVideo = embedUrl && (embedUrl.endsWith(".mp4") || embedUrl.endsWith(".webm") || embedUrl.includes("supabase"));
+
+  useEffect(() => {
+    const sourceUrl = siteSettings?.sales_video_url;
+    if (!sourceUrl || !sourceUrl.includes("vimeo.com")) return;
+    let cancelled = false;
+    fetch(`https://vimeo.com/api/oembed.json?url=${encodeURIComponent(sourceUrl)}`)
+      .then((response) => response.ok ? response.json() : null)
+      .then((data: { duration?: number } | null) => {
+        const seconds = Math.round(Number(data?.duration) || 0);
+        if (!cancelled && seconds > 0) setVideoDuration(`${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`);
+      })
+      .catch(() => undefined);
+    return () => { cancelled = true; };
+  }, [siteSettings?.sales_video_url]);
 
 
   const { data: planos, isLoading: loadingPlanos, isError: plansError, refetch: refetchPlanos } = useQuery<SalesPlan[]>({
@@ -348,7 +371,7 @@ export default function LandingPage() {
 
               <p className="mt-5 sm:mt-6 text-base sm:text-lg text-muted-foreground max-w-xl lg:max-w-[560px] mx-auto lg:mx-0 leading-relaxed">
                 Escute cada faixa no player e baixe música por música ou o pack completo. Funciona no celular,
-                sem instalar app. A partir de R$ 19,90/mês.
+                sem instalar app.
               </p>
 
               <div className="mt-8 flex flex-col sm:flex-row gap-3 justify-center lg:justify-start">
@@ -373,6 +396,7 @@ export default function LandingPage() {
                 <div className="flex items-center gap-1.5"><Check className="h-4 w-4 text-primary" />7 dias de garantia</div>
                 <div className="flex items-center gap-1.5"><Check className="h-4 w-4 text-primary" />PIX ou cartão</div>
                 <div className="flex items-center gap-1.5"><Check className="h-4 w-4 text-primary" />Download 1 clique</div>
+                <div className="flex items-center gap-1.5"><Check className="h-4 w-4 text-primary" />Sem renovação automática</div>
               </div>
             </motion.div>
 
@@ -426,7 +450,7 @@ export default function LandingPage() {
           <div className="max-w-md mx-auto px-4">
             <div className="mb-5 text-center">
               <h2 className="text-2xl font-black">Veja o painel por dentro: buscar, ouvir e baixar</h2>
-              {videoDuration && <p className="mt-1 text-sm text-muted-foreground">Duração: {videoDuration}</p>}
+              <p className="mt-1 text-sm text-muted-foreground">{videoDuration ? `Duração: ${videoDuration}` : "A duração aparece no player"}</p>
             </div>
             <motion.div
               initial={{ opacity: 0, scale: 0.95 }}
@@ -434,7 +458,8 @@ export default function LandingPage() {
               viewport={{ once: true }}
               className="relative aspect-[9/16] w-full overflow-hidden rounded-3xl border border-primary/20 bg-card shadow-premium group"
             >
-              <div className="absolute inset-0 z-10 flex flex-col items-center justify-center bg-black/60 backdrop-blur-[2px] transition-opacity duration-500 group-hover:bg-black/40" id="video-overlay">
+              <img src={heroMockup} alt="Capa da demonstração do painel Música e Pinga" className="absolute inset-0 h-full w-full object-cover object-top" />
+              <div className="absolute inset-0 z-10 flex flex-col items-center justify-center bg-black/45 transition-opacity duration-500 group-hover:bg-black/35" id="video-overlay">
                 <div className="mb-6 text-center px-6">
                   <h3 className="text-xl font-black text-white uppercase tracking-tighter mb-2 shadow-sm">
                     Demonstração do painel
@@ -457,6 +482,7 @@ export default function LandingPage() {
                   playsInline
                   controlsList="nodownload nofullscreen noremoteplayback"
                   disablePictureInPicture
+                  poster={heroMockup}
                   className="h-full w-full object-cover"
                   onLoadedMetadata={(event) => {
                     const seconds = Math.round(event.currentTarget.duration || 0);
@@ -467,7 +493,9 @@ export default function LandingPage() {
                 <iframe
                   src={`${embedUrl}${embedUrl.includes('?') ? '&' : '?'}controls=1&background=0&autoplay=0&muted=0&title=0&byline=0&portrait=0&badge=0&enablejsapi=1`}
                   className="h-full w-full"
-                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                  title="Demonstração do painel Música e Pinga"
+                  sandbox="allow-scripts allow-same-origin allow-presentation"
+                  allow="autoplay; encrypted-media"
                   allowFullScreen
                 />
               )}
@@ -634,10 +662,10 @@ export default function LandingPage() {
                 </div>
                 <div className="space-y-2 p-3">
                   <p className="line-clamp-2 text-sm font-bold">{c.name.replace(/Eletronicas/gi, "Eletrônicas")}</p>
-                  <p className="text-xs font-semibold text-primary">{c.track_count} faixas • Sem vinhetas</p>
+                  <p className="text-xs font-semibold text-primary">{formatTrackCount(c.track_count)} faixas • Sem vinhetas</p>
                   {!!c.track_examples?.length && (
                     <ul className="space-y-1 text-[11px] text-muted-foreground">
-                      {c.track_examples.map((track) => <li key={track} className="line-clamp-1">• {track}</li>)}
+                      {c.track_examples.map(cleanTrackExample).filter(isUsefulTrackExample).map((track) => <li key={track} className="line-clamp-1">{track}</li>)}
                     </ul>
                   )}
                 </div>
@@ -667,7 +695,7 @@ export default function LandingPage() {
 
           <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-5">
             {[
-              { icon: Check, title: "1. Escolha o plano", text: "Selecione 30 dias ou 1 ano de acesso, sem taxa de cadastro." },
+              { icon: Check, title: "1. Escolha o plano", text: "Selecione 30 dias, 6 meses ou 1 ano de acesso, sem taxa de cadastro." },
               { icon: Shield, title: "2. Pague com segurança", text: "Finalize o pagamento no ambiente seguro e aguarde a confirmação." },
               { icon: Download, title: "3. Entre e baixe", text: "Acesse o painel, ouça antes e baixe por faixa ou em packs completos." },
             ].map((item, i) => (
@@ -757,6 +785,7 @@ export default function LandingPage() {
                         <div className="mt-1 text-xs font-semibold text-primary">
                           R$ {(Number(p.price) / (isAnual ? 12 : 6)).toFixed(2).replace(".", ",")}/mês
                           {isSemestral && <span className="block mt-1">Economize R$ 39,50 comparado a 6 meses do mensal</span>}
+                          {isAnual && <span className="block mt-1">Economize R$ 138,90 comparado a 12 meses do mensal</span>}
                         </div>
                       )}
                     </div>
@@ -768,10 +797,7 @@ export default function LandingPage() {
                       <li className="flex gap-2"><Check className="h-4 w-4 text-primary shrink-0 mt-0.5" />Pesquisa inteligente</li>
                       <li className="flex gap-2"><Check className="h-4 w-4 text-primary shrink-0 mt-0.5" />Atualizações mensais</li>
                       <li className="flex gap-2"><Check className="h-4 w-4 text-primary shrink-0 mt-0.5" />Formato MP3</li>
-                      <li className={`flex gap-2 font-semibold ${isAnual ? "text-primary" : "text-muted-foreground"}`}>
-                        {isAnual ? <Crown className="h-4 w-4 shrink-0 mt-0.5" /> : <XCircle className="h-4 w-4 shrink-0 mt-0.5" />}
-                        {isAnual ? "Discografias completas inclusas" : "Discografias não inclusas"}
-                      </li>
+                      {isAnual && <li className="flex gap-2 font-semibold text-primary"><Crown className="h-4 w-4 shrink-0 mt-0.5" />Discografias completas inclusas</li>}
                     </ul>
 
                     <Button
@@ -787,7 +813,7 @@ export default function LandingPage() {
                       className={`mt-auto w-full font-bold ${
                         isSemestral
                           ? "h-14 text-base font-black bg-gradient-cta text-primary-foreground shadow-glow hover:opacity-95"
-                          : "h-12 bg-primary text-primary-foreground hover:bg-primary/90"
+                          : "h-12 bg-primary text-primary-foreground hover:bg-primary/90 shadow-md"
                       }`}
                     >
                       {buttonLabel}
@@ -916,7 +942,7 @@ export default function LandingPage() {
               {siteSettings?.supplier_name && <p>{siteSettings.supplier_name}{siteSettings.supplier_cpf ? ` • CPF ${formatCpf(siteSettings.supplier_cpf)}` : ""}</p>}
               {siteSettings?.supplier_address && <p>{siteSettings.supplier_address}</p>}
               <p>{siteSettings?.supplier_email || "contato@musicaepinga.com.br"}</p>
-              {(siteSettings?.supplier_phone || siteSettings?.whatsapp_number) && <p>WhatsApp: {siteSettings?.supplier_phone || siteSettings?.whatsapp_number} • Segunda a sábado, 8h às 18h</p>}
+              {officialWhatsApp && <p>WhatsApp: {officialWhatsApp} • Segunda a sábado, 8h às 18h</p>}
               <p>© {new Date().getFullYear()} Todos os direitos reservados.</p>
             </div>
           </div>

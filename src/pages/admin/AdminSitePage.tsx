@@ -138,7 +138,7 @@ const AdminSitePage = () => {
           supplier_trade_name: supplierTradeName.trim() || null,
           supplier_address: supplierAddress.trim() || null,
           supplier_email: supplierEmail.trim() || null,
-          supplier_phone: supplierPhone.trim() || whatsapp.trim() || null,
+          supplier_phone: whatsapp.trim() || supplierPhone.trim() || null,
         },
       });
 

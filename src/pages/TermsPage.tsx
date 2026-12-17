@@ -9,7 +9,8 @@ const formatCpf = (value: string) => value.replace(/\D/g, "").replace(/(\d{3})(\
 export default function TermsPage() {
   const { data: settings } = useSiteSettings();
   const tradeName = settings?.supplier_trade_name || "Música e Pinga";
-  const phoneDigits = settings?.supplier_phone?.replace(/\D/g, "") || "";
+  const officialPhone = settings?.whatsapp_number || settings?.supplier_phone || "";
+  const phoneDigits = officialPhone.replace(/\D/g, "");
 
   return (
     <div className="min-h-screen bg-background text-foreground">
@@ -42,7 +43,7 @@ export default function TermsPage() {
             </p>
             <ul className="list-disc pl-6 space-y-1">
               {settings?.supplier_address && <li>Endereço físico: {settings.supplier_address}.</li>}
-              {settings?.supplier_email && <li>Atendimento, suporte e cancelamento: <a className="text-primary underline" href={`mailto:${settings.supplier_email}`}>{settings.supplier_email}</a>{settings?.supplier_phone && <> ou <a className="text-primary underline" href={`https://wa.me/${phoneDigits}`} target="_blank" rel="noreferrer">{settings.supplier_phone}</a></>}.</li>}
+              {settings?.supplier_email && <li>Atendimento, suporte e cancelamento: <a className="text-primary underline" href={`mailto:${settings.supplier_email}`}>{settings.supplier_email}</a>{officialPhone && <> ou <a className="text-primary underline" href={`https://wa.me/${phoneDigits}`} target="_blank" rel="noreferrer">{officialPhone}</a></>}.</li>}
               <li>Privacidade e dados pessoais: <a className="text-primary underline" href="mailto:privacidade@musicaepinga.com.br">privacidade@musicaepinga.com.br</a>.</li>
             </ul>
           </section>

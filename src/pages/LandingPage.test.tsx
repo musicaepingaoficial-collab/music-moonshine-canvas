@@ -10,7 +10,7 @@ vi.mock("@/lib/pixels", () => ({ trackEvent: mocks.track }));
 vi.mock("@/integrations/supabase/client", () => ({ supabase: { from: () => ({ insert: () => ({ select: async () => ({ error: null, data: [] }) }) }) } }));
 vi.mock("@tanstack/react-query", () => ({ useQuery: ({ queryKey }: { queryKey: string[] }) => queryKey[0] === "public-planos"
   ? { data: mocks.plansError ? [] : [{ id: "m", slug: "mensal", name: "Mensal", price: 19.9 }, { id: "s", slug: "semestral", name: "Semestral", price: 79.9 }, { id: "a", slug: "anual", name: "Anual", price: 99.9 }], isLoading: false, isError: mocks.plansError, refetch: mocks.refetch }
-  : { data: [], isLoading: false } }));
+  : { data: [{ id: "r1", name: "OUTUBRO", cover_url: "/outubro.webp", created_at: "2026-10-31", badge_text: null, badge_bg_color: null, badge_text_color: null, track_count: 4921, track_examples: ["01. Artista — Música", "Desconhecido — Faixa", "Cantor — Sucesso"] }], isLoading: false } }));
 vi.mock("framer-motion", async () => {
   const { createElement } = await import("react");
   return { motion: { div: ({ children, initial, animate, whileInView, viewport, transition, ...props }: Record<string, unknown>) => createElement("div", props, children as React.ReactNode) } };
@@ -44,7 +44,11 @@ it("apresenta a oferta mobile com os três planos confirmados", () => {
   expect(screen.getByText("R$ 13,32/mês")).toBeInTheDocument();
   expect(screen.getByText("R$ 8,33/mês")).toBeInTheDocument();
   expect(screen.getByText(/Economize R\$ 39,50/)).toBeInTheDocument();
+  expect(screen.getByText(/Economize R\$ 138,90/)).toBeInTheDocument();
   expect(screen.getByText(/Discografias completas inclusas/)).toBeInTheDocument();
+  expect(screen.queryByText("Discografias não inclusas")).not.toBeInTheDocument();
+  expect(screen.getAllByText(/a partir de R\$ 19,90/i)).toHaveLength(1);
+  expect(screen.getAllByText("Sem renovação automática").length).toBeGreaterThan(0);
 });
 it("responde somente o FAQ confirmado", () => {
   landing();
@@ -52,4 +56,19 @@ it("responde somente o FAQ confirmado", () => {
   expect(screen.getAllByText(/128 kbps e 320 kbps/).length).toBeGreaterThan(0);
   fireEvent.click(screen.getByRole("button", { name: "Em quantos aparelhos posso usar?" }));
   expect(screen.getByText(/um aparelho por vez/)).toBeInTheDocument();
+});
+it("mostra os exemplos recentes limpos e com contagem brasileira", () => {
+  landing();
+  expect(screen.getByText(/4\.921 faixas/)).toBeInTheDocument();
+  expect(screen.getByText("Artista — Música")).toBeInTheDocument();
+  expect(screen.getByText("Cantor — Sucesso")).toBeInTheDocument();
+  expect(screen.queryByText(/Desconhecido/)).not.toBeInTheDocument();
+  expect(screen.queryByText(/01\./)).not.toBeInTheDocument();
+});
+it("inclui as dúvidas operacionais confirmadas", () => {
+  landing();
+  expect(screen.getByRole("button", { name: "Posso passar as músicas para um pendrive?" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Como recebo o acesso e crio minha senha?" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Funciona no celular?" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Como funciona a garantia de 7 dias?" })).toBeInTheDocument();
 });
