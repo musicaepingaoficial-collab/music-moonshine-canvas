@@ -75,6 +75,22 @@ export function PublicCheckoutDialog({ open, onOpenChange, plan, plans = [], onP
     onOpenChange(isOpen);
   };
 
+  const keepFocusedFieldVisible = (target: HTMLElement) => {
+    requestAnimationFrame(() => {
+      target.scrollIntoView({ behavior: "smooth", block: "center", inline: "nearest" });
+    });
+  };
+
+  useEffect(() => {
+    if (!open || step !== "form" || !window.visualViewport) return;
+    const handleViewportChange = () => {
+      const activeElement = document.activeElement;
+      if (activeElement instanceof HTMLInputElement) keepFocusedFieldVisible(activeElement);
+    };
+    window.visualViewport.addEventListener("resize", handleViewportChange);
+    return () => window.visualViewport?.removeEventListener("resize", handleViewportChange);
+  }, [open, step]);
+
   // ---------- Etapa 1: validar dados e checar e-mail ----------
   const handleSubmitForm = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -389,25 +405,24 @@ export function PublicCheckoutDialog({ open, onOpenChange, plan, plans = [], onP
 
   return (
     <Dialog open={open} onOpenChange={handleClose}>
-      <DialogContent className="sm:max-w-md max-h-[90dvh] overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle>{titles[step]}</DialogTitle>
-          <DialogDescription>
+      <DialogContent className="bottom-[env(safe-area-inset-bottom)] max-h-[100dvh] gap-2 overflow-y-auto p-3 pb-0 sm:max-h-[90dvh] sm:max-w-md sm:gap-4 sm:p-6">
+        <DialogHeader className="space-y-0.5 pr-8 sm:space-y-1.5 sm:pr-0">
+          <DialogTitle className="text-lg sm:text-xl">{titles[step]}</DialogTitle>
+          <DialogDescription className="text-[11px] sm:text-sm">
             {step === "form" ? "1. Dados → 2. Pagamento → 3. Criar senha" : "Conclua seu acesso ao painel"}
           </DialogDescription>
         </DialogHeader>
-        <section aria-label="Resumo do pedido" className="rounded-lg border border-border bg-secondary/50 p-3 text-sm">
-          <div className="flex justify-between gap-3">
-            <span className="font-semibold">Plano {plan.name}</span>
+        <section aria-label="Resumo do pedido" className="rounded-lg border border-border bg-secondary/50 p-2 text-sm sm:p-3">
+          <div className="flex items-center justify-between gap-2">
+            <span className="min-w-0 truncate font-semibold">Plano {plan.name} <span className="font-normal text-muted-foreground">• {durationLabel}</span></span>
             <span className="shrink-0 font-bold">R$ {plan.price.toFixed(2).replace(".", ",")}</span>
           </div>
-          <p className="mt-1 text-muted-foreground">{durationLabel} · Valor total do plano</p>
-          <p className="mt-2 text-xs text-muted-foreground">7 dias corridos para solicitar cancelamento e devolução pelo atendimento.</p>
+          <p className="mt-1 truncate text-[11px] text-muted-foreground sm:text-xs">Garantia legal: 7 dias corridos.</p>
           {plans.length > 1 && step === "form" && (
-            <div className="mt-3 grid grid-cols-3 gap-1" aria-label="Trocar plano">
+            <div className="mt-2 grid grid-cols-3 gap-1" aria-label="Trocar plano">
               {plans.map((item) => (
                 <button key={item.slug} type="button" onClick={() => onPlanChange?.(item)}
-                  className={`rounded-md border px-2 py-2 text-[11px] font-semibold ${item.slug === plan.slug ? "border-primary bg-primary/15 text-primary" : "border-border"}`}>
+                  className={`min-h-10 rounded-md border px-1 py-1 text-[10px] font-semibold sm:px-2 sm:text-[11px] ${item.slug === plan.slug ? "border-primary bg-primary/15 text-primary" : "border-border"}`}>
                   {item.name}<span className="block">R$ {item.price.toFixed(2).replace(".", ",")}</span>
                 </button>
               ))}
@@ -420,7 +435,9 @@ export function PublicCheckoutDialog({ open, onOpenChange, plan, plans = [], onP
 
         {/* ---------- ETAPA 1 ---------- */}
         {step === "form" && (
-          <form onSubmit={handleSubmitForm} className="space-y-3" noValidate aria-busy={submitting}>
+          <form onSubmit={handleSubmitForm} onFocusCapture={(event) => {
+            if (event.target instanceof HTMLInputElement) keepFocusedFieldVisible(event.target);
+          }} className="space-y-3" noValidate aria-busy={submitting}>
             <p className="text-xs text-muted-foreground">Já tem conta? <Link to={`/login?redirect=/planos?plano=${plan.slug}`} className="text-primary underline">Entre para continuar</Link>.</p>
             {formError && <p id="pc-error" role="alert" className="rounded-md bg-destructive/10 p-3 text-sm text-destructive">{formError}</p>}
             <div className="space-y-1.5">
@@ -436,7 +453,7 @@ export function PublicCheckoutDialog({ open, onOpenChange, plan, plans = [], onP
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="pc-cpf">CPF</Label>
-              <Input id="pc-cpf" name="cpf" inputMode="numeric" aria-describedby="pc-cpf-help" className="text-base" value={cpf}
+              <Input id="pc-cpf" name="cpf" inputMode="numeric" autoComplete="off" aria-describedby="pc-cpf-help" className="text-base" value={cpf}
                 onChange={(e) => setCpf(formatCpf(e.target.value))}
                 placeholder="000.000.000-00" required />
               <p id="pc-cpf-help" className="text-xs text-muted-foreground mt-1">
@@ -445,30 +462,29 @@ export function PublicCheckoutDialog({ open, onOpenChange, plan, plans = [], onP
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="pc-wa">WhatsApp</Label>
-              <Input id="pc-wa" name="tel" autoComplete="tel-national" inputMode="tel" className="text-base" type="tel" value={whatsapp}
+              <Input id="pc-wa" name="tel" autoComplete="tel" inputMode="numeric" className="text-base" type="tel" value={whatsapp}
                 onChange={(e) => setWhatsapp(formatWhatsApp(e.target.value))}
                 placeholder="(11) 99999-9999" required />
             </div>
-            <div className="flex items-start gap-2 pt-1">
+            <label htmlFor="pc-terms" className="flex min-h-11 cursor-pointer items-start gap-2 rounded-md p-2 text-xs leading-relaxed text-muted-foreground hover:bg-secondary/60">
               <Checkbox id="pc-terms" checked={acceptedTerms}
                 onCheckedChange={(v) => setAcceptedTerms(v === true)} className="mt-0.5" />
-              <label htmlFor="pc-terms" className="text-xs text-muted-foreground leading-relaxed cursor-pointer">
+              <span>
                 Li e aceito os{" "}
-                <Link to="/termos" target="_blank" className="text-primary underline">Termos</Link>{" "}
+                <Link to="/termos" target="_blank" onClick={(event) => event.stopPropagation()} className="text-primary underline">Termos</Link>{" "}
                 e a{" "}
-                <Link to="/privacidade" target="_blank" className="text-primary underline">Política de Privacidade</Link>.
-              </label>
-            </div>
+                <Link to="/privacidade" target="_blank" onClick={(event) => event.stopPropagation()} className="text-primary underline">Política de Privacidade</Link>.
+              </span>
+            </label>
 
-            <Button type="submit" disabled={submitting || !acceptedTerms} className="w-full gap-2 mt-2 h-12 text-base font-bold bg-green-600 hover:bg-green-700 text-white disabled:bg-muted disabled:text-muted-foreground disabled:opacity-60 disabled:cursor-not-allowed">
-              {submitting ? <Loader2 className="h-5 w-5 animate-spin" /> : (<><Lock className="h-4 w-4" /> Continuar para pagamento • {formattedPrice}</>)}
-            </Button>
-            <p className="text-center text-xs text-muted-foreground">
-              Você escolherá PIX ou cartão na próxima etapa.
-            </p>
-            <p className="text-center text-[11px] text-muted-foreground">
-              A senha será criada após o pagamento ser confirmado.
-            </p>
+            <div data-testid="mobile-checkout-footer" className="sticky bottom-0 z-20 -mx-3 border-t border-border bg-background/95 px-3 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2 shadow-[0_-8px_20px_hsl(var(--background))] backdrop-blur sm:static sm:mx-0 sm:border-0 sm:bg-transparent sm:p-0 sm:shadow-none">
+              <p className="mb-2 text-center text-[11px] font-medium text-muted-foreground sm:text-xs">
+                Pagamento processado pelo Mercado Pago • PIX ou cartão
+              </p>
+              <Button type="submit" disabled={submitting || !acceptedTerms} className="h-12 w-full gap-2 bg-green-600 text-base font-bold text-white hover:bg-green-700 disabled:cursor-not-allowed disabled:bg-muted disabled:text-muted-foreground disabled:opacity-60">
+                {submitting ? <Loader2 className="h-5 w-5 animate-spin" /> : (<><Lock className="h-4 w-4" /> Continuar para pagamento • {formattedPrice}</>)}
+              </Button>
+            </div>
 
           </form>
         )}

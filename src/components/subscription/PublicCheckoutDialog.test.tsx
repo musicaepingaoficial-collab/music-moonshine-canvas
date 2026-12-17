@@ -77,4 +77,17 @@ describe("Checkout público", () => {
     expect(mocks.track).not.toHaveBeenCalledWith("purchase", expect.anything());
     expect(screen.queryByText(/PIX expirado|Pague em at?/)).not.toBeInTheDocument();
   });
+  it("mantém a ação móvel visível e configura teclado e preenchimento automático", () => {
+    checkout("mensal");
+    const footer = screen.getByTestId("mobile-checkout-footer");
+    expect(footer).toHaveClass("sticky");
+    expect(footer).toHaveTextContent("Pagamento processado pelo Mercado Pago • PIX ou cartão");
+    expect(screen.getByLabelText("E-mail", { exact: true })).toHaveAttribute("autocomplete", "email");
+    expect(screen.getByLabelText("Nome completo")).toHaveAttribute("autocomplete", "name");
+    expect(screen.getByLabelText("CPF")).toHaveAttribute("inputmode", "numeric");
+    expect(screen.getByLabelText("WhatsApp")).toHaveAttribute("inputmode", "numeric");
+    expect(screen.getByLabelText("WhatsApp")).toHaveAttribute("autocomplete", "tel");
+    fireEvent.click(screen.getByText(/Li e aceito os/));
+    expect(screen.getByRole("checkbox")).toBeChecked();
+  });
 });
