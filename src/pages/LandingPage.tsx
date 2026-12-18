@@ -243,7 +243,14 @@ export default function LandingPage() {
   }, [user, checkoutPlan]);
 
   useEffect(() => {
-    trackEvent("view_content", { content_category: "landing", content_name: "LandingPage" });
+    trackEvent("view_content", {
+      content_ids: ["planos"],
+      content_type: "product",
+      content_category: "landing",
+      content_name: "Página de vendas",
+      value: 19.9,
+      currency: "BRL",
+    });
     
     // Track page view in the database for admin stats
     const recordPageView = async () => {

@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { usePixelSettings } from "@/hooks/useSiteSettings";
-import { _setCachedPixelSettings, _setCachedUserData, initKwaiPixel } from "@/lib/pixels";
+import { _setCachedPixelSettings, _setCachedUserData, flushPendingMetaEvents, initKwaiPixel } from "@/lib/pixels";
 import { useCookieConsent } from "@/hooks/useCookieConsent";
 import { supabase } from "@/integrations/supabase/client";
 
@@ -167,6 +167,8 @@ document,'script','https://connect.facebook.net/en_US/fbevents.js');
 fbq('init', '${s.meta_pixel_id}', ${amJson});`,
           false
         );
+        // Let sibling route effects enqueue PageView before flushing the first batch.
+        queueMicrotask(flushPendingMetaEvents);
       } else if (!s?.meta_enabled) {
         removeById(SCRIPT_IDS.meta);
         removeById(SCRIPT_IDS.metaNoscript);

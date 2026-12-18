@@ -190,6 +190,51 @@ function newEventId(): string {
   return `evt_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
 }
 
+interface PendingMetaEvent {
+  event: PixelEvent;
+  metaName: string;
+  metaPayload: Record<string, unknown>;
+  sourcePayload: PixelPayload;
+  eventId: string;
+  noCapi: boolean;
+}
+
+const pendingMetaEvents: PendingMetaEvent[] = [];
+const pendingEventsBeforeSettings: Array<{ event: PixelEvent; payload: PixelPayload; debug: boolean }> = [];
+
+function mirrorMetaEventToCapi(item: PendingMetaEvent) {
+  if (item.noCapi || !CAPI_EVENTS.has(item.event)) return;
+  const payload = item.sourcePayload;
+  sendCapi({
+    event_name: item.metaName as CapiCallInput["event_name"],
+    event_id: item.eventId,
+    user_data: {
+      email: payload.email,
+      phone: payload.phone,
+      external_id: payload.external_id,
+      first_name: payload.first_name,
+      last_name: payload.last_name,
+      city: payload.city,
+      state: payload.state,
+      zip: payload.zip,
+      country: payload.country,
+      date_of_birth: payload.date_of_birth,
+    },
+    custom_data: item.metaPayload,
+  });
+}
+
+/** Flushes events captured while the Meta base script was initializing. */
+export function flushPendingMetaEvents(): void {
+  if (typeof window.fbq !== "function") return;
+  pendingMetaEvents.sort((a, b) => Number(b.event === "page_view") - Number(a.event === "page_view"));
+  while (pendingMetaEvents.length) {
+    const item = pendingMetaEvents.shift()!;
+    window.fbq("track", item.metaName, item.metaPayload, { eventID: item.eventId });
+    mirrorMetaEventToCapi(item);
+  }
+}
+
 // ───────────────── Core dispatch ─────────────────
 
 export interface DispatchOptions {
@@ -235,8 +280,7 @@ export function dispatchEvent(
   const eventId = (payload.event_id as string) || newEventId();
 
   // ── Meta Pixel ──
-  let metaFired = false;
-  if (marketingOk && settings.meta_enabled && typeof window.fbq === "function") {
+  if (marketingOk && settings.meta_enabled) {
     const metaName = META_EVENT_MAP[event];
     const toggleKey = META_TOGGLE_KEY_MAP[event];
     const enabled = toggleKey
@@ -245,40 +289,24 @@ export function dispatchEvent(
     if (metaName && enabled) {
       const metaPayload = buildMetaPayload(payload);
       log("fbq track", metaName, metaPayload, "eventID", eventId);
-      window.fbq("track", metaName, metaPayload, { eventID: eventId });
-      metaFired = true;
+      const item: PendingMetaEvent = {
+        event,
+        metaName,
+        metaPayload,
+        sourcePayload: payload,
+        eventId,
+        noCapi: !!noCapi,
+      };
+      if (typeof window.fbq === "function") {
+        window.fbq("track", metaName, metaPayload, { eventID: eventId });
+        mirrorMetaEventToCapi(item);
+      } else {
+        pendingMetaEvents.push(item);
+      }
     }
   }
 
   // ── Meta CAPI (mirror) ──
-  if (
-    metaFired &&
-    !noCapi &&
-    CAPI_EVENTS.has(event) &&
-    settings.meta_enabled
-  ) {
-    const metaName = META_EVENT_MAP[event];
-    if (metaName) {
-      sendCapi({
-        event_name: metaName as CapiCallInput["event_name"],
-        event_id: eventId,
-        user_data: {
-          email: payload.email,
-          phone: payload.phone,
-          external_id: payload.external_id,
-          first_name: payload.first_name,
-          last_name: payload.last_name,
-          city: payload.city,
-          state: payload.state,
-          zip: payload.zip,
-          country: payload.country,
-          date_of_birth: payload.date_of_birth,
-        },
-        custom_data: buildMetaPayload(payload),
-      });
-    }
-  }
-
   // ── GA4 ──
   if (analyticsOk && settings.ga4_enabled && settings.ga4_measurement_id && typeof window.gtag === "function") {
     const ga4Name = GA4_EVENT_MAP[event];
@@ -355,6 +383,9 @@ let cachedSettings: PixelSettings | null | undefined;
 
 export function _setCachedPixelSettings(s: PixelSettings | null | undefined) {
   cachedSettings = s;
+  if (!s || pendingEventsBeforeSettings.length === 0) return;
+  const queued = pendingEventsBeforeSettings.splice(0);
+  queued.forEach(({ event, payload, debug }) => dispatchEvent(event, payload, { settings: s, debug }));
 }
 
 /**
@@ -474,6 +505,10 @@ function isDebugEnabled(): boolean {
 
 export function trackEvent(event: PixelEvent, payload: PixelPayload = {}, debug = false) {
   try {
+    if (!cachedSettings) {
+      pendingEventsBeforeSettings.push({ event, payload, debug: debug || isDebugEnabled() });
+      return;
+    }
     dispatchEvent(event, payload, { settings: cachedSettings, debug: debug || isDebugEnabled() });
   } catch (err) {
     console.warn("[pixels] trackEvent failed", err);

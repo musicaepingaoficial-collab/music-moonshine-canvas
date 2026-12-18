@@ -29,6 +29,18 @@ it("permite fechar checkout aberto pela URL sem reabrir automaticamente", async 
   expect(await screen.findByRole("dialog", { name: "Checkout Mensal" })).toBeInTheDocument();
   expect(mocks.track).toHaveBeenCalledWith("add_to_cart", expect.objectContaining({ value: 19.9, content_ids: ["mensal"] }));
 });
+it("registra uma visualização da página de vendas com os parâmetros do catálogo", () => {
+  landing();
+  expect(mocks.track).toHaveBeenCalledTimes(1);
+  expect(mocks.track).toHaveBeenCalledWith("view_content", {
+    content_ids: ["planos"],
+    content_type: "product",
+    content_category: "landing",
+    content_name: "Página de vendas",
+    value: 19.9,
+    currency: "BRL",
+  });
+});
 it("oferece recuperação quando os planos não carregam", () => {
   mocks.plansError = true; landing();
   expect(screen.getByRole("alert")).toHaveTextContent("Não foi possível carregar os planos");
