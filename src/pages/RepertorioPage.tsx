@@ -351,12 +351,13 @@ const RepertorioPage = () => {
         fileHandle
       );
 
+      if (!result) return;
       if (result.failed > 0) {
         toast.warning(
           `ZIP gerado com ${result.downloaded} arquivo(s). ${result.failed} falharam.`
         );
       } else {
-        toast.success(`Download concluido! ${result.downloaded} musicas em um unico ZIP.`);
+        toast.success(`ZIP encaminhado para salvar. ${result.downloaded} faixa(s).`);
       }
     } catch (error) {
       const info = classifyDownloadError(error, currentStage);

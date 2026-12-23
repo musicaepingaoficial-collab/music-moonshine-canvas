@@ -72,12 +72,13 @@ const CategoriaPage = () => {
         undefined,
         fileHandle
       );
+      if (!result) return;
       if (result.failed > 0) {
         toast.warning(
           `ZIP de "${label}" baixado com ${result.downloaded} arquivo(s). ${result.failed} falharam.`
         );
       } else {
-        toast.success(`ZIP de "${label}" baixado com sucesso! (${result.downloaded} musicas)`);
+        toast.success(`ZIP encaminhado para salvar. ${result.downloaded} faixa(s).`);
       }
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Erro ao preparar download.");

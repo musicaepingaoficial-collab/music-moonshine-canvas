@@ -48,7 +48,7 @@ export function MusicListRow({ musica, queueContext, index }: Props) {
     }
     setDownloading(true);
     try {
-      await downloadSingle(musica.id);
+      if (!(await downloadSingle(musica.id))) return;
       toast.success("Download iniciado");
     } catch (err: any) {
       toast.error(err?.message || "Erro ao baixar música");

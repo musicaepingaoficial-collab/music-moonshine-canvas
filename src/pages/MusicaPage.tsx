@@ -56,7 +56,7 @@ const MusicaPage = () => {
     }
     setDownloading(true);
     try {
-      await downloadSingle(id!);
+      if (!(await downloadSingle(id!))) return;
       toast.success("Download iniciado");
     } catch (err: any) {
       toast.error(err?.message || "Erro ao baixar música");

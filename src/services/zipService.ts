@@ -2,6 +2,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { downloadZip } from "client-zip";
 import type { DownloadStage } from "@/services/downloadDiagnostics";
 import { isPlaybackActive } from "@/lib/playbackRuntime";
+import { isIOSFileSave, promptIOSFileSave } from "@/services/iosFileSave";
 
 const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL;
 const DOWNLOAD_BATCH_SIZE = 20; // Limite da edge function `download`
@@ -234,6 +235,7 @@ async function fetchDriveBlob(fileId: string, headers: Record<string, string>) {
 
 async function downloadBlob(blob: Blob, fileName: string, revokeDelayMs = 5000) {
   if (!blob || blob.size === 0) throw new Error("Arquivo gerado vazio");
+  if (isIOSFileSave()) return promptIOSFileSave(blob, fileName);
   const objectUrl = URL.createObjectURL(blob);
   const anchor = document.createElement("a");
   anchor.href = objectUrl;
@@ -248,20 +250,21 @@ async function downloadBlob(blob: Blob, fileName: string, revokeDelayMs = 5000) 
     anchor.remove();
     window.setTimeout(() => URL.revokeObjectURL(objectUrl), revokeDelayMs);
   }
+  return true;
 }
 
 export async function saveBlobAsFile(blob: Blob, fileName: string) {
   await downloadBlob(blob, fileName);
 }
 
-export async function downloadSingle(musicaId: string): Promise<void> {
+export async function downloadSingle(musicaId: string): Promise<boolean> {
   const headers = await getJsonHeaders();
   const files = await requestAllDownloadFiles([musicaId], headers);
   const file = files[0];
   if (!file?.url) throw new Error("URL de download nao encontrada");
 
   const { blob, contentType } = await fetchDriveBlob(file.url, headers);
-  await downloadBlob(blob, buildTrackFileName(file, contentType), 3000);
+  return downloadBlob(blob, buildTrackFileName(file, contentType), 3000);
 }
 
 // Detecta se o navegador suporta File System Access API (Chrome/Edge/Opera)
@@ -336,7 +339,7 @@ export async function downloadMultiple(
   archiveName?: string,
   onProgress?: ProgressCallback,
   fileHandle?: any | null
-): Promise<DownloadMultipleResult> {
+): Promise<DownloadMultipleResult | null> {
   if (!musicaIds.length) throw new Error("Nenhuma musica selecionada");
 
   const finalFileName = buildArchiveFileName(archiveName);
@@ -560,7 +563,7 @@ export async function downloadMultiple(
       });
       const blob = await zipResponse.blob();
       if (!blob || blob.size === 0) throw new Error("ZIP gerado vazio");
-      await downloadBlob(blob, finalFileName, 60000);
+      if (!(await downloadBlob(blob, finalFileName, 60000))) return null;
     }
   } catch (err: any) {
     const msg = String(err?.message || err);

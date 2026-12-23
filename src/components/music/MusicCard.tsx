@@ -50,7 +50,7 @@ export function MusicCard({ id, title, artist, coverUrl, fileUrl, driveId, queue
     console.log("[MusicCard:download]", { id, title });
     setDownloading(true);
     try {
-      await downloadSingle(id);
+      if (!(await downloadSingle(id))) return;
       toast.success("Download iniciado");
     } catch (err: any) {
       toast.error(err?.message || "Erro ao baixar música");
