@@ -132,6 +132,31 @@ serve(async (req) => {
       }
     }
 
+    if (body.action === "ready-zip") {
+      const json = (value: object, status: number) => new Response(JSON.stringify(value), {
+        status, headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+      const id = String(body.repertoireId ?? "");
+      if (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id)) {
+        return json({ error: "Repertório inválido." }, 400);
+      }
+      if (!checkDownloadRequestRateLimit(user.id).allowed) {
+        return json({ error: "Aguarde um momento antes de solicitar outro ZIP." }, 429);
+      }
+      const { data: repertoire, error } = await supabase.from("repertorios")
+        .select("id,name,user_id,ready_zip_enabled").eq("id", id).maybeSingle();
+      if (error || !repertoire?.ready_zip_enabled || !repertoire.user_id || !await isAdminUser(supabase, repertoire.user_id)) {
+        return json({ error: "Este repertório não tem um ZIP pronto disponível." }, 404);
+      }
+      const fileName = String(repertoire.name || "repertorio").replace(/[^\p{L}\p{N} ._-]/gu, "_").trim().slice(0, 120);
+      const { data: signed, error: signError } = await supabase.storage.from("repertorio-zips")
+        .createSignedUrl(`${repertoire.id}.zip`, 3600, { download: `${fileName || "repertorio"}.zip` });
+      if (signError || !signed?.signedUrl) {
+        return json({ error: "ZIP pronto indisponível. Use as outras opções de download." }, 404);
+      }
+      return json({ url: signed.signedUrl }, 200);
+    }
+
     const { musicaIds } = body;
 
     if (!musicaIds || !Array.isArray(musicaIds) || musicaIds.length === 0) {

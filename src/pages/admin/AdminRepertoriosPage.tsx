@@ -37,6 +37,7 @@ const AdminRepertoriosPage = () => {
   const [editCoverFile, setEditCoverFile] = useState<File | null>(null);
   const [editCoverPreview, setEditCoverPreview] = useState<string | null>(null);
   const [editFeatured, setEditFeatured] = useState(false);
+  const [editReadyZip, setEditReadyZip] = useState(false);
   const [editBadgeText, setEditBadgeText] = useState("");
   const [editBadgeBg, setEditBadgeBg] = useState("#e11d48");
   const [editBadgeFg, setEditBadgeFg] = useState("#ffffff");
@@ -83,6 +84,7 @@ const AdminRepertoriosPage = () => {
     setEditDesc(r.description || "");
     setEditCoverPreview(r.cover_url);
     setEditFeatured(r.featured || false);
+    setEditReadyZip(Boolean(r.ready_zip_enabled));
     setEditBadgeText(r.badge_text || "");
     setEditBadgeBg(r.badge_bg_color || "#e11d48");
     setEditBadgeFg(r.badge_text_color || "#ffffff");
@@ -104,6 +106,7 @@ const AdminRepertoriosPage = () => {
         description: editDesc.trim(),
         coverFile: editCoverFile || undefined,
         featured: editFeatured,
+        ready_zip_enabled: editReadyZip,
         badge_text: editBadgeText.trim() || null,
         badge_bg_color: editBadgeBg,
         badge_text_color: editBadgeFg,
@@ -278,13 +281,20 @@ const AdminRepertoriosPage = () => {
                         </TableCell>
                         <TableCell>
                           {editingId === r.id ? (
-                            <div className="flex items-center gap-2">
+                            <div className="flex flex-col gap-2">
+                              <label className="flex items-center gap-2 text-xs">
+                                <Checkbox checked={editReadyZip} onCheckedChange={checked => setEditReadyZip(checked === true)} />
+                                ZIP pronto
+                              </label>
+                              <p className="text-xs text-muted-foreground">Arquivo em <code className="break-all">repertorio-zips/{r.id}.zip</code></p>
+                              <div className="flex items-center gap-2">
                               <Checkbox 
                                 id={`edit-featured-${r.id}`}
                                 checked={editFeatured} 
                                 onCheckedChange={(checked) => setEditFeatured(!!checked)} 
                               />
                               <label htmlFor={`edit-featured-${r.id}`} className="text-xs">Destaque</label>
+                              </div>
                             </div>
                           ) : r.featured ? (
                             <Badge className="bg-amber-500 hover:bg-amber-600">

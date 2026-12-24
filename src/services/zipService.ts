@@ -3,6 +3,7 @@ import { downloadZip } from "client-zip";
 import type { DownloadStage } from "@/services/downloadDiagnostics";
 import { isPlaybackActive } from "@/lib/playbackRuntime";
 import { isIOSFileSave, promptIOSFileSave } from "@/services/iosFileSave";
+import { limitBufferedArchive } from "@/lib/archiveParts";
 
 const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL;
 const DOWNLOAD_BATCH_SIZE = 20; // Limite da edge function `download`
@@ -257,6 +258,20 @@ export async function saveBlobAsFile(blob: Blob, fileName: string) {
   await downloadBlob(blob, fileName);
 }
 
+export async function getReadyRepertoireZip(repertoireId: string): Promise<string> {
+  const headers = await getJsonHeaders();
+  const response = await fetch(`${SUPABASE_URL}/functions/v1/download`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({ action: "ready-zip", repertoireId }),
+  });
+  const data = await response.json();
+  if (!response.ok || typeof data.url !== "string") {
+    throw new Error(data.error || "ZIP pronto indisponível. Tente baixar pelas outras opções.");
+  }
+  return data.url;
+}
+
 export async function downloadSingle(musicaId: string): Promise<boolean> {
   const headers = await getJsonHeaders();
   const files = await requestAllDownloadFiles([musicaId], headers);
@@ -377,8 +392,9 @@ export async function downloadMultiple(
     try {
       writableStream = await fileHandle.createWritable();
     } catch (err) {
-      console.error("[zipService] createWritable falhou, usando fallback", err);
-      writableStream = null;
+      console.warn("[zipService] createWritable falhou", err);
+      await releaseWakeLock();
+      throw new Error("Não foi possível gravar no destino escolhido. Escolha outro local ou baixe em partes.");
     }
   }
 
@@ -561,7 +577,9 @@ export async function downloadMultiple(
         totalBytes: 0,
         stage: "saving",
       });
-      const blob = await zipResponse.blob();
+      const blob = await new Response(limitBufferedArchive(zipResponse.body!), {
+        headers: { "Content-Type": "application/zip" },
+      }).blob();
       if (!blob || blob.size === 0) throw new Error("ZIP gerado vazio");
       if (!(await downloadBlob(blob, finalFileName, 60000))) return null;
     }

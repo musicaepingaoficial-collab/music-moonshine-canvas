@@ -13,7 +13,8 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { MusicGridSkeleton } from "@/components/ui/Skeletons";
 import { motion } from "framer-motion";
 import { ArrowLeft, Camera, ChevronDown, ChevronRight, Download, FolderOpen, HardDrive, Music2, Loader2, Eraser, ListPlus, LayoutGrid, List, AlertTriangle, RefreshCw, X } from "lucide-react";
-import { downloadMultiple, hasFileSystemAccess, pickZipDestination, reportDownloadFailure, type DownloadArchiveItem } from "@/services/zipService";
+import { downloadMultiple, getReadyRepertoireZip, hasFileSystemAccess, pickZipDestination, reportDownloadFailure, type DownloadArchiveItem } from "@/services/zipService";
+import { ArchivePartPicker } from "@/components/music/ArchivePartPicker";
 import { classifyDownloadError, type DownloadErrorInfo, type DownloadStage } from "@/services/downloadDiagnostics";
 import {
   AlertDialog,
@@ -74,6 +75,7 @@ function formatFileSize(bytes: number): string {
 const RepertorioPage = () => {
   const { id } = useParams<{ id: string }>();
   const [downloading, setDownloading] = useState(false);
+  const [openingReadyZip, setOpeningReadyZip] = useState(false);
   const [downloadDone, setDownloadDone] = useState(0);
   const [downloadTotal, setDownloadTotal] = useState(0);
   const [downloadBytes, setDownloadBytes] = useState(0);
@@ -87,6 +89,7 @@ const RepertorioPage = () => {
     items: DownloadArchiveItem[];
     name: string;
     label: string;
+    wholeRepertoire?: boolean;
   } | null>(null);
   const [collapsedFolders, setCollapsedFolders] = useState<Set<string>>(new Set());
   const [folderViewMode, setFolderViewMode] = useState<"grid" | "list">(() => {
@@ -377,14 +380,15 @@ const RepertorioPage = () => {
   };
 
   const handleDownloadAll = () => {
-    if (!musicas?.length) return;
+    if (!musicas?.length && !repertorio?.ready_zip_enabled) return;
     if (!hasAccess) {
       toast.error("Assine um plano para baixar repertórios.");
       navigate("/planos");
       return;
     }
     setPendingDownload({
-      items: musicas.map((m) => ({ id: m.id, fileSize: m.file_size })),
+      items: (musicas ?? []).map((m) => ({ id: m.id, fileSize: m.file_size })),
+      wholeRepertoire: true,
       name: repertorio?.name ?? "repertorio",
       label: "o repertório completo",
     });
@@ -542,7 +546,7 @@ const RepertorioPage = () => {
               <ArrowLeft className="mr-1 h-4 w-4" /> Voltar
             </Button>
             <div className="flex min-w-0 flex-1 items-center justify-end gap-2 overflow-hidden">
-              {(musicas?.length ?? 0) > 0 && (
+              {((musicas?.length ?? 0) > 0 || repertorio?.ready_zip_enabled) && (
                 <div className="flex min-w-0 items-center justify-end gap-2 overflow-hidden">
                   <Button
                     onClick={handleDownloadAll}
@@ -616,7 +620,7 @@ const RepertorioPage = () => {
             open={!!pendingDownload}
             onOpenChange={(open) => !open && setPendingDownload(null)}
           >
-            <AlertDialogContent>
+            <AlertDialogContent className="max-h-[90dvh] w-[calc(100%-2rem)] overflow-y-auto rounded-lg">
               <AlertDialogHeader>
                 <AlertDialogTitle>Confirmar download</AlertDialogTitle>
                 <AlertDialogDescription asChild>
@@ -637,18 +641,36 @@ const RepertorioPage = () => {
                           {downloadPlan.unknownCount > 0 &&
                             ` (+ ${downloadPlan.unknownCount} arquivo(s) sem tamanho informado)`}
                         </p>
-                        <p className="text-muted-foreground">
-                          Tudo será empacotado em <strong>um único ZIP</strong>, gerado direto no seu navegador.
-                          O download começa após você confirmar o local de salvamento.
-                        </p>
+                        <p className="text-muted-foreground">Escolha um ZIP pronto, grave direto no disco ou baixe partes menores conforme as opções disponíveis.</p>
                       </>
                     )}
                   </div>
                 </AlertDialogDescription>
               </AlertDialogHeader>
+              {pendingDownload?.wholeRepertoire && repertorio?.ready_zip_enabled && (
+                <Button disabled={openingReadyZip} onClick={async () => {
+                  if (!id || !hasAccess) return;
+                  setOpeningReadyZip(true);
+                  try {
+                    const url = await getReadyRepertoireZip(id);
+                    window.location.assign(url);
+                    setPendingDownload(null);
+                  } catch (error) {
+                    toast.error(error instanceof Error ? error.message : "Não foi possível abrir o ZIP pronto.");
+                  } finally {
+                    setOpeningReadyZip(false);
+                  }
+                }}>{openingReadyZip ? "Abrindo ZIP…" : "Baixar ZIP pronto"}</Button>
+              )}
+              {pendingDownload && <ArchivePartPicker items={pendingDownload.items} name={pendingDownload.name}
+                onDownload={(items, name) => {
+                  const { label } = pendingDownload;
+                  setPendingDownload(null);
+                  void runDownload(items, name, label);
+                }} />}
               <AlertDialogFooter>
                 <AlertDialogCancel>Cancelar</AlertDialogCancel>
-                <AlertDialogAction
+                {hasFileSystemAccess() && !!pendingDownload?.items.length && <AlertDialogAction
                   onClick={() => {
                     if (!pendingDownload) return;
                     const { items, name, label } = pendingDownload;
@@ -656,8 +678,8 @@ const RepertorioPage = () => {
                     runDownload(items, name, label);
                   }}
                 >
-                  Baixar
-                </AlertDialogAction>
+                  Salvar ZIP direto no disco
+                </AlertDialogAction>}
               </AlertDialogFooter>
             </AlertDialogContent>
           </AlertDialog>

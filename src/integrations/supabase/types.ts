@@ -1420,6 +1420,7 @@ export type Database = {
       }
       repertorios: {
         Row: {
+          ready_zip_enabled: boolean
           badge_bg_color: string | null
           badge_text: string | null
           badge_text_color: string | null
@@ -1432,6 +1433,7 @@ export type Database = {
           user_id: string | null
         }
         Insert: {
+          ready_zip_enabled?: boolean
           badge_bg_color?: string | null
           badge_text?: string | null
           badge_text_color?: string | null
@@ -1444,6 +1446,7 @@ export type Database = {
           user_id?: string | null
         }
         Update: {
+          ready_zip_enabled?: boolean
           badge_bg_color?: string | null
           badge_text?: string | null
           badge_text_color?: string | null

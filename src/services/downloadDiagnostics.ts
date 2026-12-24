@@ -23,6 +23,17 @@ export function classifyDownloadError(error: unknown, stage: DownloadStage): Dow
   const normalized = `${errorName} ${rawMessage}`.toLowerCase();
   const technicalMessage = sanitizeTechnicalMessage(`${errorName}: ${rawMessage}`);
 
+  if (normalized.includes("limite de memória")) {
+    return {
+      code: "archive_memory_limit",
+      message: "Este ZIP ficou grande demais para preparar na memória. Selecione uma pasta menor ou salve direto no disco pelo Chrome ou Edge.",
+      technicalMessage,
+    };
+  }
+  if (normalized.includes("não foi possível gravar no destino escolhido")) {
+    return { code: "write_permission_denied", message: rawMessage, technicalMessage };
+  }
+
   if (normalized.includes("quota") || normalized.includes("not enough space") || normalized.includes("disk full")) {
     return {
       code: "storage_full",

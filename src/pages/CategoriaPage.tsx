@@ -3,6 +3,8 @@ import { useParams } from "react-router-dom";
 import { Banner } from "@/components/ui/Banner";
 import { MusicCard } from "@/components/music/MusicCard";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import { ArchivePartPicker } from "@/components/music/ArchivePartPicker";
 import { motion } from "framer-motion";
 import { useMusicasByCategoria } from "@/hooks/useMusics";
 import { MusicGridSkeleton } from "@/components/ui/Skeletons";
@@ -22,6 +24,7 @@ const CategoriaPage = () => {
   const { data: tracks, isLoading, error, refetch } = useMusicasByCategoria(id);
   const [selectedSubfolder, setSelectedSubfolder] = useState<string | null>(null);
   const [downloading, setDownloading] = useState(false);
+  const [batch, setBatch] = useState<{ items: { id: string; fileSize?: number | null }[]; label: string } | null>(null);
   const { hasAccess } = useHasActiveSubscription();
   const navigate = useNavigate();
 
@@ -45,7 +48,7 @@ const CategoriaPage = () => {
     24
   );
 
-  const handleBatchDownload = async (musicas: { id: string; file_size?: number | null }[], label: string) => {
+  const handleBatchDownload = async (musicas: { id: string }[], label: string) => {
     if (!musicas.length) return;
     if (!hasAccess) {
       toast.error("Assine um plano para baixar pastas e categorias.");
@@ -102,6 +105,20 @@ const CategoriaPage = () => {
 
   return (
     <div className="space-y-8">
+      <Dialog open={!!batch} onOpenChange={open => { if (!open) setBatch(null); }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Baixar {batch?.label}</DialogTitle>
+            <DialogDescription>Escolha uma parte ou grave o ZIP completo direto no disco.</DialogDescription>
+          </DialogHeader>
+          {batch && <ArchivePartPicker items={batch.items} name={batch.label}
+            onDownload={(items, name) => { setBatch(null); void handleBatchDownload(items, name); }} />}
+          {batch && hasFileSystemAccess() && <Button onClick={() => {
+            setBatch(null);
+            void handleBatchDownload(batch.items, batch.label);
+          }}>Salvar ZIP direto no disco</Button>}
+        </DialogContent>
+      </Dialog>
       <Banner
         title={selectedSubfolder ? selectedSubfolder : categoryName}
         subtitle={
@@ -146,7 +163,15 @@ const CategoriaPage = () => {
               onClick={() => {
                 const selectedTracks = selectedSubfolder ? filteredTracks : tracks ?? [];
                 const label = selectedSubfolder ?? categoryName;
-                handleBatchDownload(selectedTracks, label);
+                if (!hasAccess) {
+                  toast.error("Assine um plano para baixar pastas e categorias.");
+                  navigate("/planos");
+                  return;
+                }
+                if (selectedTracks.length) setBatch({
+                  items: selectedTracks.map(track => ({ id: track.id, fileSize: track.file_size })),
+                  label,
+                });
               }}
             >
               <Download className="mr-1.5 h-4 w-4" />
