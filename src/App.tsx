@@ -21,6 +21,7 @@ import { CookiePreferencesDialog } from "@/components/legal/CookiePreferencesDia
 import { ReferralTracker } from "@/components/referrals/ReferralTracker";
 import { Loader2 } from "lucide-react";
 import LandingPage from "./pages/LandingPage";
+const CampaignLandingPage = lazy(() => import("./pages/CampaignLandingPage"));
 
 const PrivacyPage = lazy(() => import("./pages/PrivacyPage"));
 const TermsPage = lazy(() => import("./pages/TermsPage"));
@@ -123,6 +124,7 @@ const App = () => (
             <Routes>
               {/* Public landing */}
               <Route path="/" element={<LandingPage />} />
+              <Route path="/landingpage" element={<CampaignLandingPage />} />
               <Route path="/privacidade" element={<PrivacyPage />} />
               <Route path="/termos" element={<TermsPage />} />
 

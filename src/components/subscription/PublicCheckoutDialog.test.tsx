@@ -3,7 +3,7 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PublicCheckoutDialog } from "./PublicCheckoutDialog";
 
-const mocks = vi.hoisted(() => ({ checkEmail: vi.fn(), createPix: vi.fn(), track: vi.fn() }));
+const mocks = vi.hoisted(() => ({ checkEmail: vi.fn(), createPix: vi.fn(), track: vi.fn(), rpc: vi.fn() }));
 vi.mock("@/services/paymentService", () => ({
   checkEmailExists: mocks.checkEmail,
   createAnonymousPixPayment: mocks.createPix,
@@ -11,7 +11,7 @@ vi.mock("@/services/paymentService", () => ({
 }));
 vi.mock("@/lib/pixels", () => ({ trackEvent: mocks.track }));
 vi.mock("@/lib/mercadoPagoLoader", () => ({ loadMercadoPagoSdk: vi.fn().mockRejectedValue(new Error("offline")) }));
-vi.mock("@/integrations/supabase/client", () => ({ supabase: { auth: { signInWithPassword: vi.fn() } } }));
+vi.mock("@/integrations/supabase/client", () => ({ supabase: { rpc: mocks.rpc, auth: { signInWithPassword: vi.fn() } } }));
 vi.mock("sonner", () => ({ toast: { error: vi.fn(), success: vi.fn(), info: vi.fn() } }));
 
 function checkout(slug = "anual") {
@@ -33,6 +33,24 @@ beforeEach(() => { vi.stubGlobal("ResizeObserver", class { observe() {} unobserv
 afterEach(cleanup);
 
 describe("Checkout público", () => {
+  it("mostra o cupom após a espera e envia ao PIX o total confirmado no checkout", async () => {
+    mocks.rpc.mockImplementation(async (name: string) => ({
+      data: name === "get_campaign_coupon" ? { code: "CAMPANHA20", percent: 20 } : null,
+      error: null,
+    }));
+    mocks.createPix.mockResolvedValueOnce({ id: 42, status: "pending", qr_code: "pix-code" });
+    render(<MemoryRouter><PublicCheckoutDialog open variant="campaign" campaignCouponDelay={0.01}
+      onOpenChange={vi.fn()} plan={{ slug: "anual", name: "Anual", price: 99.9 }} /></MemoryRouter>);
+    expect(screen.queryByRole("button", { name: "Aplicar desconto" })).not.toBeInTheDocument();
+    fireEvent.click(await screen.findByRole("button", { name: "Aplicar desconto" }));
+    expect(screen.getByRole("region", { name: "Resumo do pedido" })).toHaveTextContent("R$ 79,92");
+    fill();
+    fireEvent.click(screen.getByRole("button", { name: /Continuar para pagamento/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "Gerar QR Code PIX" }));
+    await waitFor(() => expect(mocks.createPix).toHaveBeenCalledWith(expect.objectContaining({
+      coupon_code: "CAMPANHA20", expected_coupon_total: 79.92,
+    })));
+  });
   it.each([["anual", "R$ 99,90", "1 ano de acesso"], ["semestral", "R$ 79,90", "6 meses de acesso"], ["mensal", "R$ 19,90", "30 dias de acesso"]])("mantém o total e a duração do plano %s sem urgência artificial", (slug, total, duration) => {
     checkout(slug);
     const summary = screen.getByRole("region", { name: "Resumo do pedido" });

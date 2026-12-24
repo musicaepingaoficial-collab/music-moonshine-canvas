@@ -25,6 +25,7 @@ export interface TransparentPaymentData {
   plan: string;
   device_id?: string;
   coupon_code?: string;
+  expected_coupon_total?: number;
   payer: {
     email: string;
     first_name?: string;
@@ -85,6 +86,7 @@ export async function processAnonymousCardPayment(data: TransparentPaymentData):
 export interface PixPaymentData {
   plan: string;
   coupon_code?: string;
+  expected_coupon_total?: number;
   payer: {
     email: string;
     first_name: string;

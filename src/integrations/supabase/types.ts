@@ -1485,6 +1485,7 @@ export type Database = {
         Row: {
           discografias_valor: number | null
           id: string
+          landing_page_content: Json
           maintenance_message: string
           maintenance_mode: boolean
           maintenance_title: string
@@ -1502,6 +1503,7 @@ export type Database = {
         Insert: {
           discografias_valor?: number | null
           id?: string
+          landing_page_content?: Json
           maintenance_message?: string
           maintenance_mode?: boolean
           maintenance_title?: string
@@ -1519,6 +1521,7 @@ export type Database = {
         Update: {
           discografias_valor?: number | null
           id?: string
+          landing_page_content?: Json
           maintenance_message?: string
           maintenance_mode?: boolean
           maintenance_title?: string
@@ -1806,6 +1809,7 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      get_campaign_coupon: { Args: Record<PropertyKey, never>; Returns: Json }
       heartbeat_checkout_presence: {
         Args: { p_session_id: string; p_token?: string }
         Returns: Json

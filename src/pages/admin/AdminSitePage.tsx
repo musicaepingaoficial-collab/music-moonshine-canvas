@@ -15,6 +15,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import { formatCpf, isValidCpf, onlyDigits } from "@/lib/validators";
+import { CampaignLandingEditor } from "@/components/admin/CampaignLandingEditor";
 
 const getErrorMessage = (error: unknown) => error instanceof Error ? error.message : "Ocorreu um erro inesperado.";
 
@@ -188,6 +189,9 @@ const AdminSitePage = () => {
           </TabsTrigger>
           <TabsTrigger value="vsl" className="flex-1 min-w-[140px] gap-2 py-3 rounded-lg data-[state=active]:shadow-md text-xs sm:text-sm">
             <Video className="h-4 w-4" /> Vídeo (VSL)
+          </TabsTrigger>
+          <TabsTrigger value="landing" className="flex-1 min-w-[140px] gap-2 py-3 rounded-lg data-[state=active]:shadow-md text-xs sm:text-sm">
+            <Globe className="h-4 w-4" /> Página de campanha
           </TabsTrigger>
           <TabsTrigger value="cupons" className="flex-1 min-w-[140px] gap-2 py-3 rounded-lg data-[state=active]:shadow-md text-xs sm:text-sm">
             <Ticket className="h-4 w-4" /> Cupons
@@ -410,6 +414,9 @@ const AdminSitePage = () => {
           </Card>
         </TabsContent>
 
+        <TabsContent value="landing">
+          {settings ? <CampaignLandingEditor key={settings.id} settings={settings} /> : <p role="alert">Configurações do site indisponíveis.</p>}
+        </TabsContent>
         <TabsContent value="cupons" className="animate-in fade-in-50 duration-300">
           <Card className="border-border shadow-sm overflow-hidden">
             <CardHeader className="bg-muted/30 border-b border-border">

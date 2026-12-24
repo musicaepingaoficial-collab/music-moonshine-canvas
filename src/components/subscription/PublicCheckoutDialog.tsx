@@ -6,7 +6,7 @@ import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   Loader2, Eye, EyeOff, ArrowLeft,
-  CreditCard, QrCode, Copy, ExternalLink, CheckCircle2, Clock, Lock,
+  CreditCard, QrCode, Copy, ExternalLink, CheckCircle2, Clock, Lock, ShieldCheck,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
@@ -23,7 +23,27 @@ import { trackEvent } from "@/lib/pixels";
 import { loadMercadoPagoSdk } from "@/lib/mercadoPagoLoader";
 import { CheckoutPresence } from "@/components/subscription/CheckoutPresence";
 
+function PaymentTrust() {
+  return (
+    <div className="mb-2 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-xs font-medium text-muted-foreground">
+      <span className="inline-flex items-center gap-1.5">
+        <img
+          src="https://http2.mlstatic.com/frontend-assets/mp-web-navigation/ui-navigation/7.9.0/mercadopago/favicon.svg"
+          alt="" width={20} height={20} referrerPolicy="no-referrer"
+        />
+        Mercado Pago
+      </span>
+      <span className="inline-flex items-center gap-1.5">
+        <ShieldCheck className="h-4 w-4 text-primary" aria-hidden="true" />
+        Pagamento seguro
+      </span>
+    </div>
+  );
+}
+
 interface Props {
+  variant?: "campaign";
+  campaignCouponDelay?: number;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   plan: { slug: string; name: string; price: number } | null;
@@ -34,7 +54,7 @@ interface Props {
 type Step = "form" | "payment" | "pix-wait" | "set-password";
 type PayMethod = "card" | "pix";
 
-export function PublicCheckoutDialog({ open, onOpenChange, plan, plans = [], onPlanChange }: Props) {
+export function PublicCheckoutDialog({ open, onOpenChange, plan, plans = [], onPlanChange, variant, campaignCouponDelay }: Props) {
   const navigate = useNavigate();
   const [step, setStep] = useState<Step>("form");
   const [submitting, setSubmitting] = useState(false);
@@ -51,6 +71,26 @@ export function PublicCheckoutDialog({ open, onOpenChange, plan, plans = [], onP
 
   // Etapa 2
   const [payMethod, setPayMethod] = useState<PayMethod>("pix");
+  const [offeredCoupon, setOfferedCoupon] = useState<{ code: string; percent: number } | null>(null);
+  const [appliedCoupon, setAppliedCoupon] = useState<typeof offeredCoupon>(null);
+  const couponShown = useRef(false);
+  const basePrice = plan?.price ?? 0;
+  const effectivePrice = appliedCoupon ? Math.max(0.5, Number((basePrice * (1 - appliedCoupon.percent / 100)).toFixed(2))) : basePrice;
+
+  useEffect(() => {
+    if (!open || variant !== "campaign" || !campaignCouponDelay || step !== "form" || couponShown.current) return;
+    let active = true;
+    const timer = window.setTimeout(async () => {
+      const { data, error } = await supabase.rpc("get_campaign_coupon");
+      if (!active || error || !data || typeof data !== "object" || Array.isArray(data)) return;
+      const { code, percent } = data;
+      if (typeof code === "string" && typeof percent === "number" && percent > 0 && percent < 100) {
+        couponShown.current = true;
+        setOfferedCoupon({ code, percent });
+      }
+    }, campaignCouponDelay * 1000);
+    return () => { active = false; window.clearTimeout(timer); };
+  }, [open, variant, campaignCouponDelay, step]);
   const [pixData, setPixData] = useState<{
     qrCode?: string; qrCodeBase64?: string; ticketUrl?: string; paymentId?: number; purchaseEventId?: string;
   } | null>(null);
@@ -67,6 +107,8 @@ export function PublicCheckoutDialog({ open, onOpenChange, plan, plans = [], onP
     checkoutTracked.current = false;
     setName(""); setCpf(""); setWhatsapp(""); setEmail("");
     setAcceptedTerms(false); setPayMethod("pix"); setPixData(null);
+    setOfferedCoupon(null); setAppliedCoupon(null);
+    couponShown.current = false;
     setPendingId(null); setClaimToken(null); setPassword(""); setConfirmPassword("");
   };
 
@@ -77,7 +119,7 @@ export function PublicCheckoutDialog({ open, onOpenChange, plan, plans = [], onP
 
   const keepFocusedFieldVisible = (target: HTMLElement) => {
     requestAnimationFrame(() => {
-      target.scrollIntoView({ behavior: "smooth", block: "center", inline: "nearest" });
+      target.scrollIntoView?.({ behavior: "smooth", block: "center", inline: "nearest" });
     });
   };
 
@@ -127,7 +169,7 @@ export function PublicCheckoutDialog({ open, onOpenChange, plan, plans = [], onP
       setStep("payment");
       if (!checkoutTracked.current) {
         trackEvent("initiate_checkout", {
-          value: plan.price, currency: "BRL",
+          value: effectivePrice, currency: "BRL",
           content_ids: [plan.slug], content_name: plan.name,
         });
         checkoutTracked.current = true;
@@ -161,7 +203,7 @@ export function PublicCheckoutDialog({ open, onOpenChange, plan, plans = [], onP
     const cpfDigits = onlyDigits(cpf);
 
     cardFormRef.current = mp.cardForm({
-      amount: plan!.price.toFixed(2),
+      amount: effectivePrice.toFixed(2),
       iframe: true,
       form: {
         id: "mp-checkout-form",
@@ -212,7 +254,9 @@ export function PublicCheckoutDialog({ open, onOpenChange, plan, plans = [], onP
               token: formData.token,
               issuer_id: formData.issuer_id,
               payment_method_id: formData.payment_method_id,
-              transaction_amount: plan!.price,
+              transaction_amount: effectivePrice,
+              coupon_code: appliedCoupon?.code,
+              expected_coupon_total: appliedCoupon ? effectivePrice : undefined,
               installments: formData.installments,
               plan: plan!.slug,
               device_id: deviceId,
@@ -233,6 +277,7 @@ export function PublicCheckoutDialog({ open, onOpenChange, plan, plans = [], onP
               toast.error("Este e-mail já tem conta. Faça login e volte para concluir.");
               setTimeout(() => navigate(`/login?redirect=/planos?plano=${plan!.slug}`), 1500);
             } else {
+              if (err.code === "coupon_changed") setAppliedCoupon(null);
               toast.error(err.message || "Falha no pagamento");
             }
           } finally {
@@ -243,7 +288,7 @@ export function PublicCheckoutDialog({ open, onOpenChange, plan, plans = [], onP
     });
     });
     return () => { cancelled = true; try { cardFormRef.current?.unmount(); } catch {} };
-  }, [step, payMethod, plan, email, name, cpf, whatsapp, navigate]);
+  }, [step, payMethod, plan, email, name, cpf, whatsapp, navigate, appliedCoupon, effectivePrice]);
 
   // ---------- Etapa 2 (PIX) ----------
   const handleCreatePix = async () => {
@@ -259,6 +304,8 @@ export function PublicCheckoutDialog({ open, onOpenChange, plan, plans = [], onP
         deviceId = await mp.getDeviceSolution();
       } catch {}
       const result = await createAnonymousPixPayment({
+        coupon_code: appliedCoupon?.code,
+        expected_coupon_total: appliedCoupon ? effectivePrice : undefined,
         plan: plan.slug,
         device_id: deviceId,
         payer: {
@@ -277,6 +324,7 @@ export function PublicCheckoutDialog({ open, onOpenChange, plan, plans = [], onP
         toast.error("Este e-mail já tem conta. Faça login e volte para concluir.");
         setTimeout(() => navigate(`/login?redirect=/planos?plano=${plan!.slug}`), 1500);
       } else {
+        if (err.code === "coupon_changed") setAppliedCoupon(null);
         toast.error(err.message || "Erro ao gerar PIX");
       }
     } finally {
@@ -312,7 +360,7 @@ export function PublicCheckoutDialog({ open, onOpenChange, plan, plans = [], onP
     const finalEventId = eventId || `purchase_mp_${txId}`;
     trackEvent("purchase", {
       event_id: finalEventId,
-      value: plan.price,
+      value: effectivePrice,
       currency: "BRL",
       transaction_id: txId,
       content_ids: [plan.slug],
@@ -401,21 +449,23 @@ export function PublicCheckoutDialog({ open, onOpenChange, plan, plans = [], onP
     "set-password": "Crie sua senha",
   };
   const durationLabel = plan.slug === "anual" ? "1 ano de acesso" : plan.slug === "semestral" ? "6 meses de acesso" : "30 dias de acesso";
-  const formattedPrice = `R$ ${plan.price.toFixed(2).replace(".", ",")}`;
+  const formattedPrice = `R$ ${effectivePrice.toFixed(2).replace(".", ",")}`;
+  const campaignForm = variant === "campaign" && step === "form";
 
   return (
     <Dialog open={open} onOpenChange={handleClose}>
-      <DialogContent className="bottom-[env(safe-area-inset-bottom)] max-h-[100dvh] gap-2 overflow-y-auto p-3 pb-0 sm:max-h-[90dvh] sm:max-w-md sm:gap-4 sm:p-6">
-        <DialogHeader className="space-y-0.5 pr-8 sm:space-y-1.5 sm:pr-0">
-          <DialogTitle className="text-lg sm:text-xl">{titles[step]}</DialogTitle>
+      <DialogContent className={`bottom-[env(safe-area-inset-bottom)] max-h-[100dvh] gap-2 overflow-y-auto p-3 pb-0 sm:max-h-[90dvh] sm:max-w-md sm:gap-4 sm:p-6 ${variant === "campaign" ? "campaign-checkout" : ""} ${campaignForm ? "md:max-w-3xl md:grid-cols-[minmax(0,1fr)_17rem]" : ""}`}>
+        <DialogHeader className={`space-y-0.5 pr-8 sm:space-y-1.5 sm:pr-0 ${campaignForm ? "md:col-span-2" : ""}`}>
+          <DialogTitle className="text-lg sm:text-xl">{campaignForm ? "Finalizar assinatura" : titles[step]}</DialogTitle>
           <DialogDescription className="text-[11px] sm:text-sm">
             {step === "form" ? "1. Dados → 2. Pagamento → 3. Criar senha" : "Conclua seu acesso ao painel"}
           </DialogDescription>
         </DialogHeader>
-        <section aria-label="Resumo do pedido" className="rounded-lg border border-border bg-secondary/50 p-2 text-sm sm:p-3">
+        <section aria-label="Resumo do pedido" className={`rounded-lg border border-border bg-secondary/50 p-2 text-sm sm:p-3 ${campaignForm ? "border-primary/30 md:col-start-2 md:row-start-2 md:self-start md:p-5" : ""}`}>
+          {campaignForm && <h2 className="mb-2 font-semibold">Resumo do pedido</h2>}
           <div className="flex items-center justify-between gap-2">
-            <span className="min-w-0 truncate font-semibold">Plano {plan.name} <span className="font-normal text-muted-foreground">• {durationLabel}</span></span>
-            <span className="shrink-0 font-bold">R$ {plan.price.toFixed(2).replace(".", ",")}</span>
+            <span className={`min-w-0 font-semibold ${campaignForm ? "break-words" : "truncate"}`}>Plano {plan.name} <span className="font-normal text-muted-foreground">• {durationLabel}</span></span>
+            <span className="shrink-0 font-bold">{formattedPrice}</span>
           </div>
           <p className="mt-1 truncate text-[11px] text-muted-foreground sm:text-xs">Garantia legal: 7 dias corridos.</p>
           {plans.length > 1 && step === "form" && (
@@ -428,8 +478,12 @@ export function PublicCheckoutDialog({ open, onOpenChange, plan, plans = [], onP
               ))}
             </div>
           )}
+          {campaignForm && <p className="mt-3 text-xs text-muted-foreground">PIX ou cartão via Mercado Pago. Acesso após a confirmação do pagamento.</p>}
+          {appliedCoupon && <p className="mt-2 text-xs font-semibold text-primary">Cupom aplicado · {appliedCoupon.percent}% de desconto</p>}
         </section>
-        <CheckoutPresence active={open && step !== "set-password"} />
+        {campaignForm ? (
+          <div className="empty:hidden md:col-span-2 md:row-start-3"><CheckoutPresence active={open} /></div>
+        ) : <CheckoutPresence active={open && step !== "set-password"} />}
 
 
 
@@ -437,8 +491,7 @@ export function PublicCheckoutDialog({ open, onOpenChange, plan, plans = [], onP
         {step === "form" && (
           <form onSubmit={handleSubmitForm} onFocusCapture={(event) => {
             if (event.target instanceof HTMLInputElement) keepFocusedFieldVisible(event.target);
-          }} className="space-y-3" noValidate aria-busy={submitting}>
-            <p className="text-xs text-muted-foreground">Já tem conta? <Link to={`/login?redirect=/planos?plano=${plan.slug}`} className="text-primary underline">Entre para continuar</Link>.</p>
+          }} className={`space-y-3 ${campaignForm ? "md:col-start-1 md:row-start-2" : ""}`} noValidate aria-busy={submitting}>
             {formError && <p id="pc-error" role="alert" className="rounded-md bg-destructive/10 p-3 text-sm text-destructive">{formError}</p>}
             <div className="space-y-1.5">
               <Label htmlFor="pc-email">E-mail</Label>
@@ -481,6 +534,7 @@ export function PublicCheckoutDialog({ open, onOpenChange, plan, plans = [], onP
               <p className="mb-2 text-center text-[11px] font-medium text-muted-foreground sm:text-xs">
                 Pagamento processado pelo Mercado Pago • PIX ou cartão
               </p>
+              <PaymentTrust />
               <Button type="submit" disabled={submitting || !acceptedTerms} className="h-12 w-full gap-2 bg-green-600 text-base font-bold text-white hover:bg-green-700 disabled:cursor-not-allowed disabled:bg-muted disabled:text-muted-foreground disabled:opacity-60">
                 {submitting ? <Loader2 className="h-5 w-5 animate-spin" /> : (<><Lock className="h-4 w-4" /> Continuar para pagamento • {formattedPrice}</>)}
               </Button>
@@ -493,6 +547,7 @@ export function PublicCheckoutDialog({ open, onOpenChange, plan, plans = [], onP
         {step === "payment" && (
           <div className="space-y-4">
             <div className="rounded-lg border border-primary/25 bg-primary/5 p-3 text-xs text-muted-foreground">
+              <PaymentTrust />
               <p className="font-semibold text-foreground">Pagamento processado pelo Mercado Pago</p>
               <p className="mt-1 flex items-center gap-2"><QrCode className="h-3.5 w-3.5" /> PIX <CreditCard className="ml-2 h-3.5 w-3.5" /> Cartão em até 3x</p>
               <p className="mt-1">Não armazenamos os dados do seu cartão.</p>
@@ -542,7 +597,7 @@ export function PublicCheckoutDialog({ open, onOpenChange, plan, plans = [], onP
                   </p>
                 </div>
                 <Button type="submit" disabled={submitting} className="w-full gap-2">
-                  {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <>Pagar R$ {plan.price.toFixed(2).replace(".", ",")}</>}
+                  {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <>Pagar {formattedPrice}</>}
                 </Button>
               </form>
             )}
@@ -625,6 +680,18 @@ export function PublicCheckoutDialog({ open, onOpenChange, plan, plans = [], onP
               {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <>Criar conta e entrar</>}
             </Button>
           </form>
+        )}
+        {campaignForm && offeredCoupon && (
+          <Dialog open onOpenChange={next => { if (!next) setOfferedCoupon(null); }}>
+            <DialogContent className="campaign-checkout border-primary/40 sm:max-w-sm">
+              <DialogHeader>
+                <DialogTitle>Seu plano com {offeredCoupon.percent}% de desconto</DialogTitle>
+                <DialogDescription>Aplique o cupom para atualizar o total do pedido.</DialogDescription>
+              </DialogHeader>
+              <Button onClick={() => { setAppliedCoupon(offeredCoupon); setOfferedCoupon(null); }}>Aplicar desconto</Button>
+              <Button variant="ghost" onClick={() => setOfferedCoupon(null)}>Continuar sem desconto</Button>
+            </DialogContent>
+          </Dialog>
         )}
       </DialogContent>
     </Dialog>

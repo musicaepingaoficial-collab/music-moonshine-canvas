@@ -155,6 +155,14 @@ serve(async (req) => {
     }
 
 
+    if (body.expected_coupon_total !== undefined &&
+        (!appliedCoupon || body.expected_coupon_total !== finalPrice)) {
+      return new Response(JSON.stringify({
+        code: "coupon_changed",
+        error: "O desconto mudou ou expirou. Confira o novo total antes de pagar.",
+      }), { status: 409, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+    }
+
     const fullName = String(payer?.full_name || `${payer?.first_name || ""} ${payer?.last_name || ""}`.trim()).trim();
     const namePartsFromFull = splitFullName(fullName);
     const firstName = String(payer?.first_name || namePartsFromFull?.firstName || "").trim();

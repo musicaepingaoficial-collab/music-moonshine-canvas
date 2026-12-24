@@ -1,8 +1,10 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import type { Json } from "@/integrations/supabase/types";
 
 export interface SiteSettings {
   id: string;
+  landing_page_content?: Json;
   maintenance_mode: boolean;
   maintenance_title: string;
   maintenance_message: string;
