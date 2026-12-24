@@ -66,6 +66,7 @@ export function PublicCheckoutDialog({ open, onOpenChange, plan, plans = [], onP
   const [name, setName] = useState("");
   const [cpf, setCpf] = useState("");
   const [whatsapp, setWhatsapp] = useState("");
+  const [keyboardViewport, setKeyboardViewport] = useState<{ top: number; height: number }>();
   const [email, setEmail] = useState("");
   const [acceptedTerms, setAcceptedTerms] = useState(false);
 
@@ -126,12 +127,22 @@ export function PublicCheckoutDialog({ open, onOpenChange, plan, plans = [], onP
   useEffect(() => {
     if (!open || step !== "form" || !window.visualViewport) return;
     const handleViewportChange = () => {
+      const viewport = window.visualViewport;
+      if (variant === "campaign" && viewport) {
+        setKeyboardViewport(window.innerHeight - viewport.height > 100
+          ? { top: viewport.offsetTop, height: viewport.height } : undefined);
+      }
       const activeElement = document.activeElement;
       if (activeElement instanceof HTMLInputElement) keepFocusedFieldVisible(activeElement);
     };
     window.visualViewport.addEventListener("resize", handleViewportChange);
-    return () => window.visualViewport?.removeEventListener("resize", handleViewportChange);
-  }, [open, step]);
+    window.visualViewport.addEventListener("scroll", handleViewportChange);
+    return () => {
+      window.visualViewport?.removeEventListener("resize", handleViewportChange);
+      window.visualViewport?.removeEventListener("scroll", handleViewportChange);
+      setKeyboardViewport(undefined);
+    };
+  }, [open, step, variant]);
 
   // ---------- Etapa 1: validar dados e checar e-mail ----------
   const handleSubmitForm = async (e: React.FormEvent) => {
@@ -448,13 +459,28 @@ export function PublicCheckoutDialog({ open, onOpenChange, plan, plans = [], onP
     "pix-wait": "Aguardando pagamento",
     "set-password": "Crie sua senha",
   };
-  const durationLabel = plan.slug === "anual" ? "1 ano de acesso" : plan.slug === "semestral" ? "6 meses de acesso" : "30 dias de acesso";
+  const durationLabel = plan.slug === "anual" ? (variant === "campaign" ? "365 dias" : "1 ano de acesso")
+    : plan.slug === "semestral" ? (variant === "campaign" ? "180 dias" : "6 meses de acesso")
+      : variant === "campaign" ? "30 dias" : "30 dias de acesso";
   const formattedPrice = `R$ ${effectivePrice.toFixed(2).replace(".", ",")}`;
   const campaignForm = variant === "campaign" && step === "form";
+  const paymentFooter = (
+    <>
+      <p className="mb-2 text-center text-[11px] font-medium text-muted-foreground sm:text-xs">
+        Pagamento processado pelo Mercado Pago • PIX ou cartão
+      </p>
+      <PaymentTrust />
+      <Button type="submit" form={campaignForm ? "campaign-checkout-form" : undefined} disabled={submitting || !acceptedTerms} className="h-12 w-full gap-2 bg-green-600 text-base font-bold text-white hover:bg-green-700 disabled:cursor-not-allowed disabled:bg-muted disabled:text-muted-foreground disabled:opacity-60">
+        {submitting ? <Loader2 className="h-5 w-5 animate-spin" /> : (<><Lock className="h-4 w-4" /> Continuar para pagamento • {formattedPrice}</>)}
+      </Button>
+    </>
+  );
 
   return (
     <Dialog open={open} onOpenChange={handleClose}>
-      <DialogContent className={`bottom-[env(safe-area-inset-bottom)] max-h-[100dvh] gap-2 overflow-y-auto p-3 pb-0 sm:max-h-[90dvh] sm:max-w-md sm:gap-4 sm:p-6 ${variant === "campaign" ? "campaign-checkout" : ""} ${campaignForm ? "md:max-w-3xl md:grid-cols-[minmax(0,1fr)_17rem]" : ""}`}>
+      <DialogContent style={campaignForm && keyboardViewport ? { top: keyboardViewport.top, bottom: "auto", maxHeight: keyboardViewport.height, transform: "none" } : undefined}
+        className={`bottom-[env(safe-area-inset-bottom)] max-h-[100dvh] gap-2 overflow-y-auto p-3 pb-0 sm:max-h-[90dvh] sm:max-w-md sm:gap-4 sm:p-6 ${variant === "campaign" ? "campaign-checkout" : ""} ${campaignForm ? "campaign-checkout-shell sm:max-w-3xl" : ""}`}>
+        <div className={campaignForm ? "campaign-checkout-scroll" : "contents"}>
         <DialogHeader className={`space-y-0.5 pr-8 sm:space-y-1.5 sm:pr-0 ${campaignForm ? "md:col-span-2" : ""}`}>
           <DialogTitle className="text-lg sm:text-xl">{campaignForm ? "Finalizar assinatura" : titles[step]}</DialogTitle>
           <DialogDescription className="text-[11px] sm:text-sm">
@@ -489,7 +515,7 @@ export function PublicCheckoutDialog({ open, onOpenChange, plan, plans = [], onP
 
         {/* ---------- ETAPA 1 ---------- */}
         {step === "form" && (
-          <form onSubmit={handleSubmitForm} onFocusCapture={(event) => {
+          <form id={campaignForm ? "campaign-checkout-form" : undefined} onSubmit={handleSubmitForm} onFocusCapture={(event) => {
             if (event.target instanceof HTMLInputElement) keepFocusedFieldVisible(event.target);
           }} className={`space-y-3 ${campaignForm ? "md:col-start-1 md:row-start-2" : ""}`} noValidate aria-busy={submitting}>
             {formError && <p id="pc-error" role="alert" className="rounded-md bg-destructive/10 p-3 text-sm text-destructive">{formError}</p>}
@@ -510,14 +536,15 @@ export function PublicCheckoutDialog({ open, onOpenChange, plan, plans = [], onP
                 onChange={(e) => setCpf(formatCpf(e.target.value))}
                 placeholder="000.000.000-00" required />
               <p id="pc-cpf-help" className="text-xs text-muted-foreground mt-1">
-                CPF e WhatsApp identificam o pagamento e permitem ajudar você com o acesso.
+                {campaignForm ? "Usado para identificar o pagamento." : "CPF e WhatsApp identificam o pagamento e permitem ajudar você com o acesso."}
               </p>
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="pc-wa">WhatsApp</Label>
-              <Input id="pc-wa" name="tel" autoComplete="tel" inputMode="numeric" className="text-base" type="tel" value={whatsapp}
+              <Input id="pc-wa" name="tel" autoComplete="tel" inputMode="numeric" aria-describedby={campaignForm ? "pc-wa-help" : undefined} className="text-base" type="tel" value={whatsapp}
                 onChange={(e) => setWhatsapp(formatWhatsApp(e.target.value))}
                 placeholder="(11) 99999-9999" required />
+              {campaignForm && <p id="pc-wa-help" className="text-xs text-muted-foreground">Número de contato associado ao pedido para suporte. O acesso é pelo e-mail.</p>}
             </div>
             <label htmlFor="pc-terms" className="flex min-h-11 cursor-pointer items-start gap-2 rounded-md p-2 text-xs leading-relaxed text-muted-foreground hover:bg-secondary/60">
               <Checkbox id="pc-terms" checked={acceptedTerms}
@@ -530,15 +557,7 @@ export function PublicCheckoutDialog({ open, onOpenChange, plan, plans = [], onP
               </span>
             </label>
 
-            <div data-testid="mobile-checkout-footer" className="sticky bottom-0 z-20 -mx-3 border-t border-border bg-background/95 px-3 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2 shadow-[0_-8px_20px_hsl(var(--background))] backdrop-blur sm:static sm:mx-0 sm:border-0 sm:bg-transparent sm:p-0 sm:shadow-none">
-              <p className="mb-2 text-center text-[11px] font-medium text-muted-foreground sm:text-xs">
-                Pagamento processado pelo Mercado Pago • PIX ou cartão
-              </p>
-              <PaymentTrust />
-              <Button type="submit" disabled={submitting || !acceptedTerms} className="h-12 w-full gap-2 bg-green-600 text-base font-bold text-white hover:bg-green-700 disabled:cursor-not-allowed disabled:bg-muted disabled:text-muted-foreground disabled:opacity-60">
-                {submitting ? <Loader2 className="h-5 w-5 animate-spin" /> : (<><Lock className="h-4 w-4" /> Continuar para pagamento • {formattedPrice}</>)}
-              </Button>
-            </div>
+            {!campaignForm && <div data-testid="mobile-checkout-footer" className="sticky bottom-0 z-20 -mx-3 border-t border-border bg-background/95 px-3 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2 shadow-[0_-8px_20px_hsl(var(--background))] backdrop-blur sm:static sm:mx-0 sm:border-0 sm:bg-transparent sm:p-0 sm:shadow-none">{paymentFooter}</div>}
 
           </form>
         )}
@@ -681,6 +700,8 @@ export function PublicCheckoutDialog({ open, onOpenChange, plan, plans = [], onP
             </Button>
           </form>
         )}
+        </div>
+        {campaignForm && <div data-testid="mobile-checkout-footer" className="campaign-checkout-footer">{paymentFooter}</div>}
         {campaignForm && offeredCoupon && (
           <Dialog open onOpenChange={next => { if (!next) setOfferedCoupon(null); }}>
             <DialogContent className="campaign-checkout border-primary/40 sm:max-w-sm">

@@ -124,7 +124,21 @@ const App = () => (
             <Routes>
               {/* Public landing */}
               <Route path="/" element={<LandingPage />} />
-              <Route path="/landingpage" element={<CampaignLandingPage />} />
+              <Route path="/landingpage" element={
+                <Suspense fallback={<main aria-busy="true" aria-label="Carregando página de vendas" className="min-h-screen bg-zinc-950 p-5 pt-16">
+                  <div aria-hidden="true" className="mx-auto grid max-w-6xl gap-8 md:grid-cols-2">
+                    <div className="space-y-5 motion-safe:animate-pulse">
+                      <div className="h-4 w-44 rounded bg-zinc-800" />
+                      <div className="h-28 max-w-xl rounded-xl bg-zinc-800" />
+                      <div className="h-20 max-w-lg rounded-xl bg-zinc-800" />
+                      <div className="h-12 w-56 rounded-xl bg-lime-950" />
+                    </div>
+                    <div className="mx-auto aspect-square w-full max-w-56 rounded-2xl bg-zinc-800 motion-safe:animate-pulse md:max-w-sm" />
+                  </div>
+                </main>}>
+                  <CampaignLandingPage />
+                </Suspense>
+              } />
               <Route path="/privacidade" element={<PrivacyPage />} />
               <Route path="/termos" element={<TermsPage />} />
 

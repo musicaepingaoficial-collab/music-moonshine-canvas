@@ -8,8 +8,8 @@ export const campaignSeo = {
 };
 
 export const campaignDefaults = {
-  announcement: "Repertórios em MP3 para DJs e som automotivo",
-  eyebrow: "Repertório atualizado",
+  announcement: "Repertório atualizado para",
+  eyebrow: "Mais de 50 mil músicas para o seu som",
   title: "Seu pendrive atualizado sem passar horas procurando música",
   subtitle: "Entre no Música e Pinga, escute as pastas no player, baixe o que quiser e deixe tudo pronto para o carro, paredão ou caixa de som. Durante o seu plano, você acessa os novos repertórios sem pagar mensalidade.",
   cta: "Quero atualizar meu repertório",
@@ -36,7 +36,7 @@ export const campaignDefaults = {
   planDescription: "Player para ouvir antes de baixar\nDownloads de faixas e repertórios\nNovos repertórios durante o período contratado",
   annualDescription: "Discografias completas inclusas",
   planButton: "Quero o",
-  guarantee: "Você paga uma única vez pelo período escolhido. Se precisar cancelar, consulte o prazo de 7 dias e as condições nos",
+  guarantee: "Você paga uma única vez. Para cancelar, fale com o suporte em até 7 dias corridos da contratação, conforme os",
   stepsTitle: "Como funciona",
   steps: "Escolha seu plano e pague por Pix ou cartão.\nApós a confirmação, crie sua senha e acesse os repertórios.\nOuça no player e baixe para celular, computador ou pendrive.",
   faqTitle: "Perguntas frequentes",
