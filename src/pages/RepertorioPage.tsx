@@ -14,11 +14,10 @@ import { MusicGridSkeleton } from "@/components/ui/Skeletons";
 import { motion } from "framer-motion";
 import { ArrowLeft, Camera, ChevronDown, ChevronRight, Download, FolderOpen, HardDrive, Music2, Loader2, Eraser, ListPlus, LayoutGrid, List, AlertTriangle, RefreshCw, X } from "lucide-react";
 import { downloadMultiple, getReadyRepertoireZip, hasFileSystemAccess, pickZipDestination, reportDownloadFailure, type DownloadArchiveItem } from "@/services/zipService";
-import { ArchivePartPicker } from "@/components/music/ArchivePartPicker";
+import { ArchiveDownloadOptions } from "@/components/music/ArchivePartPicker";
 import { classifyDownloadError, type DownloadErrorInfo, type DownloadStage } from "@/services/downloadDiagnostics";
 import {
   AlertDialog,
-  AlertDialogAction,
   AlertDialogCancel,
   AlertDialogContent,
   AlertDialogDescription,
@@ -357,7 +356,8 @@ const RepertorioPage = () => {
       if (!result) return;
       if (result.failed > 0) {
         toast.warning(
-          `ZIP gerado com ${result.downloaded} arquivo(s). ${result.failed} falharam.`
+          `ZIP gerado com ${result.downloaded} faixa(s). ${result.failed} ficaram pendentes. Confira FAIXAS PENDENTES.txt dentro do ZIP.`,
+          { duration: 10000 }
         );
       } else {
         toast.success(`ZIP encaminhado para salvar. ${result.downloaded} faixa(s).`);
@@ -622,7 +622,7 @@ const RepertorioPage = () => {
           >
             <AlertDialogContent className="max-h-[90dvh] w-[calc(100%-2rem)] overflow-y-auto rounded-lg">
               <AlertDialogHeader>
-                <AlertDialogTitle>Confirmar download</AlertDialogTitle>
+                <AlertDialogTitle>Opções de download</AlertDialogTitle>
                 <AlertDialogDescription asChild>
                   <div className="space-y-2 text-sm">
                     {pendingDownload && downloadPlan && (
@@ -641,14 +641,14 @@ const RepertorioPage = () => {
                           {downloadPlan.unknownCount > 0 &&
                             ` (+ ${downloadPlan.unknownCount} arquivo(s) sem tamanho informado)`}
                         </p>
-                        <p className="text-muted-foreground">Escolha um ZIP pronto, grave direto no disco ou baixe partes menores conforme as opções disponíveis.</p>
                       </>
                     )}
                   </div>
                 </AlertDialogDescription>
               </AlertDialogHeader>
-              {pendingDownload?.wholeRepertoire && repertorio?.ready_zip_enabled && (
-                <Button disabled={openingReadyZip} onClick={async () => {
+              {pendingDownload && <ArchiveDownloadOptions items={pendingDownload.items} name={pendingDownload.name}
+                loadingComplete={openingReadyZip}
+                onComplete={pendingDownload.wholeRepertoire && repertorio?.ready_zip_enabled ? async () => {
                   if (!id || !hasAccess) return;
                   setOpeningReadyZip(true);
                   try {
@@ -660,9 +660,11 @@ const RepertorioPage = () => {
                   } finally {
                     setOpeningReadyZip(false);
                   }
-                }}>{openingReadyZip ? "Abrindo ZIP…" : "Baixar ZIP pronto"}</Button>
-              )}
-              {pendingDownload && <ArchivePartPicker items={pendingDownload.items} name={pendingDownload.name}
+                } : hasFileSystemAccess() ? () => {
+                  const { items, name, label } = pendingDownload;
+                  setPendingDownload(null);
+                  void runDownload(items, name, label);
+                } : undefined}
                 onDownload={(items, name) => {
                   const { label } = pendingDownload;
                   setPendingDownload(null);
@@ -670,16 +672,6 @@ const RepertorioPage = () => {
                 }} />}
               <AlertDialogFooter>
                 <AlertDialogCancel>Cancelar</AlertDialogCancel>
-                {hasFileSystemAccess() && !!pendingDownload?.items.length && <AlertDialogAction
-                  onClick={() => {
-                    if (!pendingDownload) return;
-                    const { items, name, label } = pendingDownload;
-                    setPendingDownload(null);
-                    runDownload(items, name, label);
-                  }}
-                >
-                  Salvar ZIP direto no disco
-                </AlertDialogAction>}
               </AlertDialogFooter>
             </AlertDialogContent>
           </AlertDialog>

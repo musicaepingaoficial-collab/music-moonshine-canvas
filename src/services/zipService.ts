@@ -360,9 +360,6 @@ export async function downloadMultiple(
   const finalFileName = buildArchiveFileName(archiveName);
   const headers = await getJsonHeaders();
 
-  // Solicita Wake Lock para impedir que tela/sistema durma durante o download
-  await requestWakeLock();
-
   onProgress?.({
     downloaded: 0,
     total: musicaIds.length,
@@ -379,10 +376,15 @@ export async function downloadMultiple(
     throw new Error("Nenhum arquivo disponivel para download");
   }
 
-  const total = validFiles.length;
+  const total = musicaIds.length;
   let downloaded = 0;
   let bytesDownloaded = 0;
-  const failedFiles: string[] = [];
+  const filesById = new Map(files.map(file => [file.id, file]));
+  const failedFiles = musicaIds.flatMap(id => {
+    const file = filesById.get(id);
+    if (file?.url) return [];
+    return [file ? `${file.artist} - ${file.title}` : `Faixa indisponível (ID ${id})`];
+  });
   const usedNames = new Set<string>();
 
   // O fileHandle deve vir já obtido do clique do usuário (ver pickZipDestination).
@@ -400,7 +402,6 @@ export async function downloadMultiple(
 
   // 2. Cria um async iterable que baixa as músicas com concorrência controlada
   const filesQueue = [...validFiles];
-  const inflight = new Map<string, Promise<{ name: string; input: Response } | null>>();
 
   /**
    * Lê o body de um Response com timeout entre chunks.
@@ -445,7 +446,7 @@ export async function downloadMultiple(
     });
   }
 
-  async function fetchOne(file: DownloadFile): Promise<{ name: string; input: Response } | null> {
+  async function fetchOne(file: DownloadFile): Promise<{ name: string; input: Blob } | null> {
     let lastError: unknown = null;
     for (let attempt = 1; attempt <= FILE_RETRY_ATTEMPTS; attempt++) {
       // Marcador de bytes para esta tentativa, para revertermos o progresso em caso de falha
@@ -458,10 +459,7 @@ export async function downloadMultiple(
 
         const response = await fetchDriveStream(file.url!, headers);
         const contentType = response.headers.get("content-type");
-        // Só registra o nome na primeira tentativa bem-sucedida
-        const name = (file as any).__zipName || buildZipPath(file, contentType, usedNames);
-        (file as any).__zipName = name;
-
+        const currentFile = buildTrackFileName(file, contentType);
         const stream = createIdleTimeoutStream(response, (chunkBytes) => {
           attemptBytes += chunkBytes;
           bytesDownloaded += chunkBytes;
@@ -471,16 +469,17 @@ export async function downloadMultiple(
             bytesDownloaded,
             totalBytes: 0,
             stage: "downloading",
-            currentFile: name,
+            currentFile,
           });
         });
 
-        const wrappedHeaders = new Headers();
-        if (contentType) wrappedHeaders.set("content-type", contentType);
-        const contentLength = response.headers.get("content-length");
-        if (contentLength) wrappedHeaders.set("content-length", contentLength);
-        const wrapped = new Response(stream, { headers: wrappedHeaders });
-        return { name, input: wrapped };
+        // Valida o corpo inteiro antes de escrever a entrada irreversível no ZIP.
+        const input = await new Response(stream).blob();
+        const expectedSize = Number(response.headers.get("content-length"));
+        if (!input.size || (!response.headers.get("content-encoding") && expectedSize > 0 && input.size !== expectedSize)) {
+          throw new Error("Arquivo recebido incompleto");
+        }
+        return { name: buildZipPath(file, contentType, usedNames), input };
       } catch (error) {
         lastError = error;
         // Reverte os bytes contabilizados nesta tentativa
@@ -490,14 +489,7 @@ export async function downloadMultiple(
           `[zipService] Tentativa ${attempt}/${FILE_RETRY_ATTEMPTS} falhou para ${file.artist} - ${file.title}`,
           error
         );
-        if (!isLast) {
-          // Espera proporcional + extra se offline
-          if (typeof navigator !== "undefined" && navigator.onLine === false) {
-            await waitForOnline(STREAM_IDLE_TIMEOUT_MS);
-          } else {
-            await new Promise((r) => setTimeout(r, 1000 * attempt));
-          }
-        }
+        if (!isLast) await new Promise((r) => setTimeout(r, 1000 * attempt));
       }
     }
     console.error(`[zipService] Desistindo de ${file.artist} - ${file.title}`, lastError);
@@ -508,7 +500,7 @@ export async function downloadMultiple(
 
   // Generator que entrega arquivos prontos para o client-zip, mantendo CONCURRENT_DOWNLOADS em voo
   async function* fileGenerator(): AsyncGenerator<{ name: string; input: Response }> {
-    const promises: Array<Promise<{ name: string; input: Response } | null>> = [];
+    const promises: Array<ReturnType<typeof fetchOne>> = [];
 
     function fillPool() {
       const concurrency = isPlaybackActive() ? PLAYBACK_CONCURRENT_DOWNLOADS : CONCURRENT_DOWNLOADS;
@@ -524,7 +516,10 @@ export async function downloadMultiple(
       // Pega o próximo na ordem (mantém ordem original)
       const result = await promises.shift()!;
       if (result) {
-        yield result;
+        yield {
+          name: result.name,
+          input: new Response(result.input, { headers: { "Content-Length": String(result.input.size) } }),
+        };
         downloaded++;
         onProgress?.({
           downloaded,
@@ -537,8 +532,16 @@ export async function downloadMultiple(
       }
       fillPool();
     }
+    if (!downloaded) throw new Error("Nenhuma faixa foi recebida por completo. Tente baixar esta parte novamente.");
+    if (failedFiles.length) {
+      yield {
+        name: "FAIXAS PENDENTES.txt",
+        input: new Response(["Faixas que não entraram neste ZIP:", "", ...failedFiles.map(name => `- ${name}`)].join("\r\n")),
+      };
+    }
   }
 
+  await requestWakeLock();
   onProgress?.({
     downloaded: 0,
     total,
@@ -548,11 +551,8 @@ export async function downloadMultiple(
   });
 
   // 3. Gera o ZIP com client-zip (sem compressão = level 0, igual ao anterior)
-  const zipResponse = downloadZip(fileGenerator() as any, {
-    metadata: undefined as any,
-  });
-
   try {
+    const zipResponse = downloadZip(fileGenerator());
     if (writableStream) {
       // Caminho premium: streaming direto pro disco
       try {

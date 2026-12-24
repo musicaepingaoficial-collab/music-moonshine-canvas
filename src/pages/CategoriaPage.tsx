@@ -4,7 +4,7 @@ import { Banner } from "@/components/ui/Banner";
 import { MusicCard } from "@/components/music/MusicCard";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
-import { ArchivePartPicker } from "@/components/music/ArchivePartPicker";
+import { ArchiveDownloadOptions } from "@/components/music/ArchivePartPicker";
 import { motion } from "framer-motion";
 import { useMusicasByCategoria } from "@/hooks/useMusics";
 import { MusicGridSkeleton } from "@/components/ui/Skeletons";
@@ -78,7 +78,8 @@ const CategoriaPage = () => {
       if (!result) return;
       if (result.failed > 0) {
         toast.warning(
-          `ZIP de "${label}" baixado com ${result.downloaded} arquivo(s). ${result.failed} falharam.`
+          `ZIP de "${label}" gerado com ${result.downloaded} faixa(s). ${result.failed} ficaram pendentes. Confira FAIXAS PENDENTES.txt dentro do ZIP.`,
+          { duration: 10000 }
         );
       } else {
         toast.success(`ZIP encaminhado para salvar. ${result.downloaded} faixa(s).`);
@@ -109,14 +110,14 @@ const CategoriaPage = () => {
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Baixar {batch?.label}</DialogTitle>
-            <DialogDescription>Escolha uma parte ou grave o ZIP completo direto no disco.</DialogDescription>
+            <DialogDescription>Escolha o formato antes de iniciar o download.</DialogDescription>
           </DialogHeader>
-          {batch && <ArchivePartPicker items={batch.items} name={batch.label}
+          {batch && <ArchiveDownloadOptions items={batch.items} name={batch.label}
+            onComplete={hasFileSystemAccess() ? () => {
+              setBatch(null);
+              void handleBatchDownload(batch.items, batch.label);
+            } : undefined}
             onDownload={(items, name) => { setBatch(null); void handleBatchDownload(items, name); }} />}
-          {batch && hasFileSystemAccess() && <Button onClick={() => {
-            setBatch(null);
-            void handleBatchDownload(batch.items, batch.label);
-          }}>Salvar ZIP direto no disco</Button>}
         </DialogContent>
       </Dialog>
       <Banner
