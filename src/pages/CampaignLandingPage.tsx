@@ -3,18 +3,24 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { ArrowDown, Check, Download, Headphones, Instagram, ListMusic } from "lucide-react";
 import { motion, useReducedMotion } from "framer-motion";
-import hero from "@/assets/hero-mockup.webp";
 import { supabase } from "@/integrations/supabase/client";
 import { useSiteSettings } from "@/hooks/useSiteSettings";
 import { useAuth } from "@/hooks/useUser";
 import { trackEvent } from "@/lib/pixels";
-import { campaignImageUrl, campaignInstagramUrl, campaignVideoSource, readCampaignContent, readHiddenCampaignSections } from "@/lib/campaignLanding";
+import { campaignImageUrl, campaignInstagramUrl, campaignSeo, campaignVideoSource, readCampaignContent, readHiddenCampaignSections } from "@/lib/campaignLanding";
 import { PublicCheckoutDialog } from "@/components/subscription/PublicCheckoutDialog";
 import "./campaignLanding.css";
 
 const money = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
 const ctaClass = "campaign-cta inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-lime-300 px-6 py-3 font-bold text-zinc-950 hover:bg-lime-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-lime-300";
 type CheckoutPlan = { slug: string; name: string; price: number };
+type CatalogDetails = { track_count?: number; track_examples?: string[] | null };
+const catalogDate = new Intl.DateTimeFormat("pt-BR", { month: "long", year: "numeric", timeZone: "America/Fortaleza" });
+const planBadges: Record<string, string> = {
+  mensal: "Para conhecer",
+  semestral: "6 meses de acesso",
+  anual: "Melhor custo-benefício",
+};
 
 export default function CampaignLandingPage() {
   const { data: settings } = useSiteSettings();
@@ -22,6 +28,7 @@ export default function CampaignLandingPage() {
   const recordedVisit = useRef(false);
   const copy = readCampaignContent(settings?.landing_page_content);
   const hidden = readHiddenCampaignSections(settings?.landing_page_content);
+  const faqVisible = !hidden.includes("faq");
   const video = hidden.includes("video") ? null : campaignVideoSource(copy.video || settings?.sales_video_url || "");
   const videoRef = useRef<HTMLVideoElement>(null);
   const embedRef = useRef<HTMLIFrameElement>(null);
@@ -73,7 +80,13 @@ export default function CampaignLandingPage() {
     transition: { duration: 0.4 },
   };
   const [selected, setSelected] = useState<CheckoutPlan | null>(null);
-  const [notice, setNotice] = useState(false);
+  const heroRef = useRef<HTMLElement>(null);
+  const offerRef = useRef<HTMLElement>(null);
+  const faqRef = useRef<HTMLElement>(null);
+  const closingRef = useRef<HTMLElement>(null);
+  const footerRef = useRef<HTMLElement>(null);
+  const stickyRef = useRef<HTMLDivElement>(null);
+  const [canShowSticky, setCanShowSticky] = useState(false);
   const couponDelay = Math.min(600, Math.max(5, Number(copy.couponDelay) || 45));
   const plans = useQuery({
     queryKey: ["public-planos"],
@@ -85,10 +98,26 @@ export default function CampaignLandingPage() {
     },
   });
   const choices = (plans.data ?? []).map(({ slug, name, price }) => ({ slug, name, price: Number(price) }));
+  const { data: catalog, isPending: catalogPending } = useQuery({
+    queryKey: ["public-sales-repertorios"],
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc("get_public_sales_repertorios");
+      if (error) throw error;
+      return (data ?? []).map(item => item as typeof item & CatalogDetails);
+    },
+    staleTime: 5 * 60 * 1000,
+  });
+  const recent = [...(catalog ?? [])].sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at)).slice(0, 3);
+  const latest = recent[0];
+  const latestDate = Date.parse(latest?.created_at ?? "");
+  const latestCover = campaignImageUrl(latest?.cover_url ?? "");
+  const heroImage = hidden.includes("heroImage") ? undefined : campaignImageUrl(copy.image) || latestCover;
+  const videoPoster = campaignImageUrl(copy.videoPoster) || latestCover;
+  const startingPrice = choices[0]?.price ?? 19.9;
   const support = (copy.whatsapp || settings?.whatsapp_number || settings?.supplier_phone || "").replace(/\D/g, "") || "5588988226730";
   const supportUrl = `https://wa.me/${support.length <= 11 ? "55" + support : support}?text=${encodeURIComponent(copy.whatsappMessage)}`;
   const instagramUrl = campaignInstagramUrl(copy.instagram);
-  const showStickyOffer = !selected && !playing && !videoError && !hidden.includes("stickyOffer");
+  const showStickyOffer = canShowSticky && !selected && !playing && !videoError && !hidden.includes("stickyOffer");
   const stepIcons = [Check, Headphones, ListMusic];
   const steps = copy.steps.split("\n").map(line => line.trim()).filter(Boolean);
   const accent = /^#[0-9a-f]{6}$/i.test(copy.accent) ? copy.accent : "#bef264";
@@ -99,10 +128,27 @@ export default function CampaignLandingPage() {
   const accentText = 0.2126 * red + 0.7152 * green + 0.0722 * blue > 0.179 ? "#050505" : "#ffffff";
 
   useEffect(() => {
-    const previousTitle = document.title;
-    document.title = "Repertórios MP3 para DJs | Música e Pinga";
+    const previousTitle = document.querySelector("title")?.dataset.previous ?? document.title;
+    document.title = campaignSeo.title;
+    const tags = [
+      ["name", "description", campaignSeo.description],
+      ["property", "og:title", campaignSeo.title],
+      ["property", "og:description", campaignSeo.description],
+      ["property", "og:url", campaignSeo.url],
+      ["property", "og:image", campaignSeo.image],
+    ];
+    const restore = tags.map(([attribute, key, value]) => {
+      const existing = document.head.querySelector<HTMLMetaElement>(`meta[${attribute}="${key}"]`);
+      const tag = existing ?? document.createElement("meta");
+      const previous = tag.dataset.previous ?? tag.content;
+      const campaignOnly = tag.hasAttribute("data-campaign-only");
+      tag.setAttribute(attribute, key);
+      tag.content = value;
+      if (!existing) document.head.append(tag);
+      return () => { if (existing && !campaignOnly) tag.content = previous; else tag.remove(); };
+    });
     if (window.location.hash === "#oferta") document.getElementById("oferta")?.scrollIntoView();
-    return () => { document.title = previousTitle; };
+    return () => { document.title = previousTitle; restore.forEach(reset => reset()); };
   }, []);
 
   useEffect(() => {
@@ -129,26 +175,52 @@ export default function CampaignLandingPage() {
   }, [authLoading, user?.id]);
 
   useEffect(() => {
-    const show = window.setTimeout(() => setNotice(true), 14_000);
-    const hide = window.setTimeout(() => setNotice(false), 24_000);
-    return () => { window.clearTimeout(show); window.clearTimeout(hide); };
-  }, []);
+    const hero = heroRef.current;
+    const blockers = [offerRef.current, faqVisible ? faqRef.current : null, closingRef.current, footerRef.current];
+    if (!hero) return;
+    const update = () => {
+      const visibleBlock = blockers.some(section => {
+        const bounds = section?.getBoundingClientRect();
+        return bounds && bounds.bottom > 0 && bounds.top < window.innerHeight;
+      });
+      setCanShowSticky(hero.getBoundingClientRect().bottom <= 0 && !visibleBlock);
+    };
+    const observer = new IntersectionObserver(update);
+    [hero, ...blockers].forEach(section => { if (section) observer.observe(section); });
+    update();
+    return () => observer.disconnect();
+  }, [faqVisible]);
+
+  useEffect(() => {
+    if (!showStickyOffer || !stickyRef.current) return;
+    const element = stickyRef.current;
+    const update = () => document.documentElement.style.setProperty("--campaign-sticky-space", `${element.offsetHeight}px`);
+    const observer = new ResizeObserver(update);
+    observer.observe(element);
+    update();
+    return () => {
+      observer.disconnect();
+      document.documentElement.style.removeProperty("--campaign-sticky-space");
+    };
+  }, [showStickyOffer]);
 
   return (
-    <div className="campaign-page min-h-screen bg-zinc-950 pb-24 text-zinc-100" style={{ "--campaign-accent": accent, "--campaign-accent-text": accentText } as React.CSSProperties}>
+    <div className="campaign-page min-h-screen bg-zinc-950 text-zinc-100" style={{ "--campaign-accent": accent, "--campaign-accent-text": accentText } as React.CSSProperties}>
       {!hidden.includes("announcement") && <a href="#oferta" className="campaign-accent block px-4 py-2 text-center text-sm font-bold">
         {copy.announcement}
       </a>}
       <main>
-        <section className="border-y border-lime-300/20 bg-gradient-to-br from-zinc-950 via-zinc-900 to-lime-950">
-          <div className={`mx-auto grid max-w-6xl items-center gap-8 px-5 py-10 md:py-20 ${hidden.includes("heroImage") ? "" : "md:grid-cols-2"}`}>
+        <section ref={heroRef} className="border-y border-lime-300/20 bg-gradient-to-br from-zinc-950 via-zinc-900 to-lime-950">
+          <div className={`mx-auto grid max-w-6xl items-center gap-8 px-5 py-8 md:py-16 ${heroImage ? "md:grid-cols-2" : ""}`}>
             <div className="min-w-0 break-words">
-              <p className="campaign-kicker mb-4 text-sm font-bold uppercase tracking-widest text-lime-300">{copy.eyebrow}</p>
-              <h1 className="max-w-xl text-5xl font-black leading-[1.04] tracking-tight sm:text-6xl">{copy.title}</h1>
-              <p className="my-6 max-w-lg text-lg text-zinc-300">{copy.subtitle}</p>
+              <p className="campaign-kicker mb-3 text-sm font-bold uppercase tracking-widest text-lime-300">{copy.eyebrow}{Number.isFinite(latestDate) && ` • ${catalogDate.format(latestDate)}`}</p>
+              <h1 className="max-w-xl text-[clamp(2.1rem,8vw,3.75rem)] font-black leading-[1.08] tracking-tight">{copy.title}</h1>
+              <p className="my-4 max-w-lg text-base text-zinc-300 sm:text-lg">{copy.subtitle}</p>
+              <p className="mb-4 max-w-lg text-sm font-bold text-lime-200">A partir de {money.format(startingPrice)} • Pagamento único • Sem renovação automática</p>
               <a className={ctaClass} href="#oferta">{copy.cta}<ArrowDown size={18} aria-hidden="true" /></a>
+              <p className="mt-3 max-w-lg text-xs text-zinc-300">Pix ou cartão pelo Mercado Pago • Acesso após a confirmação do pagamento</p>
             </div>
-            {!hidden.includes("heroImage") && <motion.img {...reveal} src={campaignImageUrl(copy.image) || hero} alt={copy.imageAlt} className="max-h-[430px] w-full rounded-2xl object-contain drop-shadow-[0_14px_45px_rgba(163,230,53,0.22)]" />}
+            {heroImage && <img src={heroImage} alt={campaignImageUrl(copy.image) ? copy.imageAlt : `Capa do repertório ${latest.name}`} className="mx-auto aspect-square w-full max-w-56 rounded-2xl object-contain md:max-w-sm" />}
           </div>
         </section>
         {!hidden.includes("benefits") && <motion.section {...reveal} className="mx-auto max-w-6xl px-5 py-14">
@@ -163,11 +235,32 @@ export default function CampaignLandingPage() {
             })}
           </ul>
         </motion.section>}
+        {!hidden.includes("catalog") && <section className="mx-auto max-w-6xl px-5 pb-12">
+          <h2 className="text-3xl font-bold">{copy.catalogTitle}</h2>
+          <p className="my-4 text-zinc-300">Abra uma pasta no player, ouça as faixas e escolha se prefere baixar uma por vez ou o repertório completo.</p>
+          <p className="mb-4 text-sm font-semibold text-lime-200">{copy.catalogRhythms}.</p>
+          {catalogPending && <p role="status" className="text-zinc-300">Carregando repertórios recentes…</p>}
+          {!catalogPending && recent.length === 0 && <p className="text-zinc-300">Os exemplos do catálogo estão temporariamente indisponíveis.</p>}
+          <ul className="grid gap-4 sm:grid-cols-3">
+            {recent.map(item => {
+              const cover = campaignImageUrl(item.cover_url ?? "");
+              return <li key={item.id} className="min-w-0 rounded-2xl border border-zinc-800 bg-zinc-900 p-4">
+                {cover && <img src={cover} alt="" loading="lazy" className="mb-4 aspect-square w-full max-w-48 rounded-xl object-contain" />}
+                <h3 className="break-words font-bold">{item.name}</h3>
+                {typeof item.track_count === "number" && item.track_count > 0 && <p className="mt-1 text-sm text-lime-200">{item.track_count.toLocaleString("pt-BR")} faixas</p>}
+                {Boolean(item.track_examples?.length) && <ul className="mt-2 space-y-1 break-words text-sm text-zinc-300">
+                  {Array.from(new Set(item.track_examples)).map(example => <li key={example}>{example}</li>)}
+                </ul>}
+              </li>;
+            })}
+          </ul>
+        </section>}
         {video && (
           <section className="mx-auto w-full min-w-0 max-w-4xl px-4 pb-10 sm:px-5 sm:pb-14">
-            <h2 className="mb-5 text-center text-3xl font-bold sm:text-left">{copy.videoTitle}</h2>
-            <div className="campaign-video-frame relative mx-auto aspect-[9/16] w-full max-w-[24rem] overflow-hidden rounded-xl border border-lime-300/25 bg-black sm:aspect-video sm:max-w-none sm:rounded-2xl">
-              {video.kind === "file" ? <video ref={videoRef} src={video.url} playsInline preload="none" poster={hero}
+            <h2 className="mb-3 text-center text-3xl font-bold">{copy.videoTitle}</h2>
+            <p className="mb-5 text-center text-zinc-300">{copy.videoCaption}</p>
+            <div className="campaign-video-frame relative mx-auto w-full overflow-hidden rounded-xl border border-lime-300/25 bg-zinc-900" style={{ aspectRatio: "9 / 16", maxWidth: "min(24rem, 49svh)" }}>
+              {video.kind === "file" ? <video ref={videoRef} src={video.url} playsInline preload="none" poster={videoPoster}
                 disablePictureInPicture disableRemotePlayback onPlay={() => setPlaying(true)}
                 onPause={() => setPlaying(false)} onEnded={() => setPlaying(false)}
                 onError={() => setVideoError(true)} className="campaign-video-media object-contain object-center" /> : embedOpen ? (
@@ -185,7 +278,7 @@ export default function CampaignLandingPage() {
                       }
                     }
                   }} />
-              ) : <img src={hero} alt="" className="campaign-video-media object-contain object-center" />}
+              ) : videoPoster ? <img src={videoPoster} alt="" loading="lazy" className="campaign-video-media object-cover object-center" /> : null}
               <button type="button" aria-label={playing ? "Pausar vídeo" : "Reproduzir vídeo"}
                 onClick={() => {
                   if (video.kind !== "file") {
@@ -217,7 +310,6 @@ export default function CampaignLandingPage() {
               {video.kind !== "file" && (
                 <>
                   <button type="button" className="underline" onClick={() => { setVideoError(false); setEmbedAttempt(attempt => attempt + 1); }}>Recarregar vídeo</button>
-                  <a className="underline" href={video.url} target="_blank" rel="noopener noreferrer">Abrir vídeo em outra aba</a>
                 </>
               )}
             </div>}
@@ -234,7 +326,7 @@ export default function CampaignLandingPage() {
             </ol>
           </div>
         </section>}
-        <section id="oferta" className="mx-auto max-w-6xl scroll-mt-4 px-5 py-14">
+        <section ref={offerRef} id="oferta" className="mx-auto max-w-6xl scroll-mt-4 px-5 py-14">
           <h2 className="mb-2 break-words text-4xl font-black">{copy.offerTitle}</h2>
           <p className="mb-6 text-zinc-300">{copy.offerDescription}</p>
           {plans.isPending && <p role="status">Carregando planos…</p>}
@@ -243,11 +335,19 @@ export default function CampaignLandingPage() {
           <div className="grid gap-4 md:grid-cols-3">
             {choices.map(plan => {
               const details = plans.data?.find(item => item.slug === plan.slug);
-              return <motion.article {...reveal} key={plan.slug} className={`flex flex-col gap-3 rounded-2xl border bg-zinc-900 p-6 ${plan.slug === "semestral" ? "border-lime-300 shadow-[0_0_30px_rgba(163,230,53,0.12)]" : "border-zinc-800"}`}>
+              const annual = plan.slug === "anual";
+              const months = annual ? 12 : plan.slug === "semestral" ? 6 : 1;
+              const features = copy.planDescription.split("\n").map(line => line.trim()).filter(Boolean);
+              if (annual) features.push(copy.annualDescription);
+              return <motion.article {...reveal} key={plan.slug} className={`flex flex-col gap-3 rounded-2xl border p-5 ${annual ? "border-lime-300 bg-lime-950/40 shadow-[0_0_30px_rgba(163,230,53,0.12)]" : "border-zinc-800 bg-zinc-900"}`}>
+                <p className={`self-start rounded-full px-3 py-1 text-xs font-bold ${annual ? "campaign-accent" : "bg-zinc-800 text-lime-200"}`}>{planBadges[plan.slug]}</p>
                 <h3 className="text-xl font-bold">{plan.name}</h3>
                 <p className="text-4xl font-black text-lime-300">{money.format(plan.price)}</p>
                 {details?.duration_days && <p>{details.duration_days} dias de acesso</p>}
-                <p className="text-sm text-zinc-300">{copy.planDescription}{plan.slug === "anual" && ` ${copy.annualDescription}`}</p>
+                {months > 1 && <p className="text-sm font-semibold text-lime-200">Equivale a {money.format(plan.price / months)}/mês</p>}
+                <ul className="mb-3 space-y-2 text-sm text-zinc-300">
+                  {features.map(feature => <li key={feature} className="flex gap-2"><Check className="mt-0.5 size-4 shrink-0 text-lime-300" aria-hidden="true" />{feature}</li>)}
+                </ul>
                 <button type="button" className={`${ctaClass} mt-auto`} onClick={() => {
                   trackEvent("add_to_cart", {
                     value: plan.price,
@@ -256,24 +356,33 @@ export default function CampaignLandingPage() {
                     content_name: plan.name,
                   });
                   setSelected(plan);
-                }}>{copy.planButton} {plan.name.toLowerCase()}</button>
+                }}>{copy.planButton} {plan.name.toLocaleLowerCase("pt-BR")} — {money.format(plan.price)}</button>
               </motion.article>;
             })}
           </div>
-          <p className="mt-5 text-sm text-zinc-300">{copy.guarantee} <Link className="underline" to="/termos">Termos de Uso</Link>.</p>
+          <p className="mt-4 text-sm text-zinc-300">Os valores por mês servem para comparar os planos. A cobrança é única pelo período inteiro.</p>
+          <div className="mt-6 rounded-xl border border-lime-300/30 bg-lime-950/30 p-5">
+            <h3 className="mb-2 text-lg font-bold">Compra sem renovação automática</h3>
+            <p className="text-zinc-300">{copy.guarantee} <Link className="focus-visible:outline focus-visible:outline-lime-300 text-lime-200 underline" to="/termos">Termos de Uso</Link>.</p>
+            <p className="mt-3 text-sm text-zinc-300">Pix e cartão pelo Mercado Pago • Acesso após a confirmação • Suporte pelo WhatsApp</p>
+          </div>
         </section>
-        {!hidden.includes("faq") && <section className="mx-auto max-w-6xl px-5 pb-14">
+        {faqVisible && <section ref={faqRef} className="mx-auto max-w-6xl px-5 pb-14">
           <h2 className="mb-5 text-3xl font-bold">{copy.faqTitle}</h2>
           {copy.faq.split("\n").map(line => line.split("|")).filter(([question, answer]) => question?.trim() && answer?.trim()).map(([question, answer], index) => (
             <details key={index} className="mb-2 break-words rounded-xl border border-zinc-800 bg-zinc-900 p-4">
-              <summary className="cursor-pointer font-semibold">{question.trim()}</summary>
+              <summary className="cursor-pointer rounded font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-lime-300">{question.trim()}</summary>
               <p className="mt-3 text-zinc-300">{answer.trim()}</p>
             </details>
           ))}
-          <a className={`${ctaClass} mt-6`} href="#oferta">{copy.cta}</a>
         </section>}
+        <section ref={closingRef} className="border-t border-zinc-800 px-5 py-12 text-center">
+          <h2 className="text-3xl font-bold">{copy.finalTitle}</h2>
+          <p className="mx-auto my-4 max-w-xl text-zinc-300">{copy.finalDescription}</p>
+          <a className={ctaClass} href="#oferta">Ver planos de acesso<ArrowDown size={18} aria-hidden="true" /></a>
+        </section>
       </main>
-      <footer className="border-t border-zinc-800 px-5 py-7 text-center text-sm text-zinc-300">
+      <footer ref={footerRef} className="border-t border-zinc-800 px-5 py-7 text-center text-sm text-zinc-300">
         <div className="mx-auto flex max-w-6xl flex-col items-center gap-3">
           <span className="font-semibold">{copy.footerName || settings?.supplier_trade_name || "Música e Pinga"}</span>
           <div className="flex flex-wrap justify-center gap-3">
@@ -289,11 +398,7 @@ export default function CampaignLandingPage() {
                 className="campaign-cta inline-flex min-h-11 items-center gap-2 rounded-xl border border-pink-400/50 px-4 font-semibold text-pink-200">
                 <Instagram className="size-5" aria-hidden="true" /> Instagram
               </a>
-            ) : (
-              <button type="button" disabled className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-zinc-700 px-4 font-semibold text-zinc-400">
-                <Instagram className="size-5" aria-hidden="true" /> Instagram
-              </button>
-            )}
+            ) : null}
           </div>
           <nav aria-label="Links do rodapé" className="flex flex-wrap justify-center gap-x-5 gap-y-2">
             <Link to="/termos">Termos</Link>
@@ -302,14 +407,8 @@ export default function CampaignLandingPage() {
         </div>
       </footer>
       {showStickyOffer && (
-        <div className="pointer-events-none fixed inset-x-0 bottom-0 z-30 px-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
-          {notice && !hidden.includes("notice") && <aside aria-label="Dica sobre o acervo" className="campaign-notice pointer-events-auto mb-3 max-w-sm rounded-xl border border-lime-300/30 bg-zinc-900 p-4 shadow-xl">
-            <div className="flex items-start justify-between gap-3">
-              <p className="text-sm">{copy.notice}</p>
-              <button type="button" onClick={() => setNotice(false)} className="shrink-0 text-xs underline">Fechar</button>
-            </div>
-          </aside>}
-          <div className="flex justify-center"><a href="#oferta" className={`${ctaClass} pointer-events-auto shadow-xl`}>{copy.cta}<ArrowDown size={16} aria-hidden="true" /></a></div>
+        <div ref={stickyRef} className="campaign-sticky pointer-events-none fixed inset-x-0 bottom-0 z-30 flex justify-center px-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+          <a href="#oferta" aria-label="Ver planos de acesso, botão fixo" className={`${ctaClass} pointer-events-auto text-center shadow-xl`}>Ver planos de acesso<ArrowDown size={16} aria-hidden="true" /></a>
         </div>
       )}
       {selected && <PublicCheckoutDialog variant="campaign" campaignCouponDelay={copy.coupon ? couponDelay : undefined} open onOpenChange={open => { if (!open) setSelected(null); }} plan={selected} plans={choices} onPlanChange={setSelected} />}

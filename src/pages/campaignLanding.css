@@ -1,6 +1,10 @@
 @import url("https://fonts.googleapis.com/css2?family=Anton&family=Barlow+Condensed:wght@600;700&family=Bebas+Neue&family=Cinzel:wght@700&family=Inter:wght@400;600;700;800;900&family=Montserrat:wght@400;600;700;800&display=swap");
 
 .campaign-page { font-family: Inter, system-ui, sans-serif; }
+html:has(.campaign-page) { scroll-padding-bottom: var(--campaign-sticky-space, 0px); }
+.campaign-page { padding-bottom: var(--campaign-sticky-space, 0px); }
+body:has([role="dialog"][aria-live="polite"]) .campaign-sticky { display: none; }
+.campaign-page :is(a, button, summary):focus-visible { outline: 2px solid var(--campaign-accent); outline-offset: 3px; }
 .campaign-page .campaign-accent,
 .campaign-page .campaign-cta.bg-lime-300 {
   background-color: var(--campaign-accent);
@@ -29,9 +33,4 @@
   .campaign-cta:active { transform: scale(.97); }
   .campaign-icon { transition: transform .25s; }
   .group:hover .campaign-icon { transform: translateY(-4px) rotate(-7deg); }
-  .campaign-notice { animation: campaign-notice-in .35s ease-out both; }
-  @keyframes campaign-notice-in {
-    from { opacity: 0; transform: translateY(12px); }
-    to { opacity: 1; transform: translateY(0); }
-  }
 }

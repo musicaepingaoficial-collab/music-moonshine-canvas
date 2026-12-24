@@ -17,6 +17,12 @@ const fields = [
   { key: "imageAlt", label: "Descrição acessível da imagem" },
   { key: "accent", label: "Cor dos botões e da barra superior" },
   { key: "videoTitle", label: "Título do bloco de vídeo" },
+  { key: "videoCaption", label: "Legenda do vídeo" },
+  { key: "videoPoster", label: "URL da capa do vídeo (opcional)" },
+  { key: "catalogTitle", label: "Título dos repertórios recentes" },
+  { key: "catalogRhythms", label: "Exemplos de ritmos disponíveis no catálogo" },
+  { key: "finalTitle", label: "Título da chamada final" },
+  { key: "finalDescription", label: "Texto da chamada final", multiline: true },
   { key: "video", label: "Vídeo da campanha (MP4, WebM, MOV, YouTube ou Vimeo)" },
   { key: "instagram", label: "Link do perfil oficial no Instagram (opcional)" },
   { key: "whatsapp", label: "WhatsApp da campanha (opcional)" },
@@ -28,7 +34,7 @@ const fields = [
   { key: "benefits", label: "Benefícios (um por linha)", multiline: true },
   { key: "offerTitle", label: "Título da oferta" },
   { key: "offerDescription", label: "Descrição da oferta", multiline: true },
-  { key: "planDescription", label: "Texto dos cards de plano" },
+  { key: "planDescription", label: "Benefícios dos planos (um por linha)", multiline: true },
   { key: "annualDescription", label: "Texto adicional do plano anual" },
   { key: "planButton", label: "Texto inicial do botão de assinatura" },
   { key: "guarantee", label: "Texto de garantia antes do link dos Termos" },
@@ -36,19 +42,18 @@ const fields = [
   { key: "steps", label: "Instruções (uma por linha)", multiline: true },
   { key: "faqTitle", label: "Título das perguntas frequentes" },
   { key: "faq", label: "Perguntas frequentes (pergunta | resposta, uma por linha)", multiline: true },
-  { key: "notice", label: "Texto do aviso flutuante" },
 ] as const;
 
 const sections: Record<CampaignSection, string> = {
   announcement: "Barra superior", heroImage: "Imagem principal", benefits: "Benefícios",
-  video: "Vídeo", steps: "Como funciona", faq: "Perguntas frequentes",
-  notice: "Aviso flutuante", stickyOffer: "Botão fixo dos planos",
+  catalog: "Repertórios recentes", video: "Vídeo", steps: "Como funciona", faq: "Perguntas frequentes",
+  stickyOffer: "Botão fixo dos planos",
 };
 
 const groups = [
   { label: "Topo e aparência", fields: ["announcement", "eyebrow", "title", "subtitle", "cta", "image", "imageAlt", "accent"] },
-  { label: "Vídeo e conteúdo", fields: ["videoTitle", "video", "benefitsTitle", "benefits", "stepsTitle", "steps", "faqTitle", "faq"] },
-  { label: "Oferta, desconto e avisos", fields: ["offerTitle", "offerDescription", "planDescription", "annualDescription", "planButton", "guarantee", "coupon", "couponDelay", "notice"] },
+  { label: "Vídeo e conteúdo", fields: ["videoTitle", "videoCaption", "videoPoster", "video", "catalogTitle", "catalogRhythms", "benefitsTitle", "benefits", "stepsTitle", "steps", "faqTitle", "faq"] },
+  { label: "Oferta e desconto", fields: ["offerTitle", "offerDescription", "planDescription", "annualDescription", "planButton", "guarantee", "coupon", "couponDelay", "finalTitle", "finalDescription"] },
   { label: "Rodapé e contatos", fields: ["footerName", "whatsapp", "whatsappMessage", "instagram"] },
 ];
 
@@ -59,7 +64,7 @@ export function CampaignLandingEditor({ settings }: { settings: SiteSettings }) 
 
   async function save() {
     const content = readCampaignContent(draft);
-    if (content.image && !campaignImageUrl(content.image)) {
+    if ([content.image, content.videoPoster].some(url => url && !campaignImageUrl(url))) {
       toast.error("Use um link HTTPS ou um caminho do próprio site para a imagem.");
       return;
     }

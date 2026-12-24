@@ -4,6 +4,46 @@ import path from "path";
 import fs from "fs";
 import { componentTagger } from "lovable-tagger";
 import { VitePWA } from "vite-plugin-pwa";
+import { campaignSeo } from "./src/lib/campaignLanding";
+
+function campaignHtmlPlugin(): Plugin {
+  const isCampaignPath = /^\/landingpage\/?(?:\?|$)/;
+  function withCampaignSeo(html: string) {
+    function replaceMeta(match: RegExp, value: string, source: string) {
+      return source.replace(match, (_tag, start, original) => `${start}${value}" data-previous="${original}" />`);
+    }
+    const tags = [
+      [/(<meta name="description" content=")([^"]*)"\s*\/>/, campaignSeo.description],
+      [/(<meta property="og:title" content=")([^"]*)"\s*\/>/, campaignSeo.title],
+      [/(<meta property="og:description" content=")([^"]*)"\s*\/>/, campaignSeo.description],
+      [/(<meta property="og:image" content=")([^"]*)"\s*\/>/, campaignSeo.image],
+    ] as const;
+    const withMeta = tags.reduce((source, [match, value]) => replaceMeta(match, value, source), html);
+    return withMeta
+      .replace(/<title>([^<]*)<\/title>/, `<title data-previous="$1">${campaignSeo.title}</title>`)
+      .replace("</head>", `  <meta property="og:url" content="${campaignSeo.url}" data-campaign-only />\n  </head>`);
+  }
+  return {
+    name: "campaign-html",
+    transformIndexHtml(html, context) {
+      return context.server && isCampaignPath.test(context.originalUrl ?? context.path) ? withCampaignSeo(html) : html;
+    },
+    writeBundle(output, bundle) {
+      const index = bundle["index.html"];
+      if (index?.type === "asset" && output.dir) {
+        fs.writeFileSync(path.join(output.dir, "landingpage.html"), withCampaignSeo(String(index.source)));
+      }
+    },
+    configurePreviewServer(server) {
+      server.middlewares.use((request, _response, next) => {
+        if (request.url && isCampaignPath.test(request.url)) {
+          request.url = request.url.replace(/^\/landingpage\/?/, "/landingpage.html");
+        }
+        next();
+      });
+    },
+  };
+}
 
 // Gera public/version.json no build com timestamp para detectar deploy novo em runtime
 function versionJsonPlugin(): Plugin {
@@ -36,6 +76,7 @@ export default defineConfig(({ mode }) => ({
     react(),
     mode === "development" && componentTagger(),
     versionJsonPlugin(),
+    campaignHtmlPlugin(),
     VitePWA({
       registerType: "autoUpdate",
       strategies: "injectManifest",
