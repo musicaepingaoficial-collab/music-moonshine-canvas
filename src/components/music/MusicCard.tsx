@@ -2,7 +2,8 @@ import { useState } from "react";
 import { Play, Download, Heart, Loader2 } from "lucide-react";
 import { motion } from "framer-motion";
 import { useToggleFavorito } from "@/hooks/useFavorites";
-import { usePlayerStore } from "@/stores/playerStore";
+import { usePlayerStore, type QueuePage } from "@/stores/playerStore";
+import type { Musica } from "@/types/database";
 import { useNavigate, Link } from "react-router-dom";
 import { toast } from "sonner";
 import { useHasActiveSubscription } from "@/hooks/useUser";
@@ -17,10 +18,11 @@ interface MusicCardProps {
   coverUrl?: string | null;
   fileUrl?: string | null;
   driveId?: string | null;
-  queueContext?: any[];
+  queueContext?: Musica[];
+  queuePage?: QueuePage;
 }
 
-export function MusicCard({ id, title, artist, coverUrl, fileUrl, driveId, queueContext }: MusicCardProps) {
+export function MusicCard({ id, title, artist, coverUrl, fileUrl, driveId, queueContext, queuePage }: MusicCardProps) {
   const toggleFav = useToggleFavorito();
   const [downloading, setDownloading] = useState(false);
   const { hasAccess, isLoading: accessLoading, isAdmin } = useHasActiveSubscription();
@@ -32,7 +34,7 @@ export function MusicCard({ id, title, artist, coverUrl, fileUrl, driveId, queue
 
   const handlePlay = () => {
     const track = { id, title, artist, cover_url: coverUrl ?? null, file_url: fileUrl ?? null, duration: 0, file_size: null, categoria_id: null, drive_id: driveId ?? null, subfolder: null, created_at: "" };
-    play(track, queueContext);
+    play(track, queueContext, { queuePage });
   };
 
   const handleFavorite = () => {

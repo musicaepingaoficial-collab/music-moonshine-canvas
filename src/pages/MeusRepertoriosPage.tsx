@@ -1,3 +1,4 @@
+import { repertoireCoverImage } from "@/lib/repertoireCovers";
 import { Link } from "react-router-dom";
 import { Banner } from "@/components/ui/Banner";
 import { useRepertorios } from "@/hooks/useRepertorios";
@@ -53,7 +54,7 @@ const MeusRepertoriosPage = () => {
                     <RepertorioBadge text={rep.badge_text} bgColor={rep.badge_bg_color} textColor={rep.badge_text_color} />
                     {rep.cover_url ? (
                       <img
-                        src={rep.cover_url}
+                        {...repertoireCoverImage(rep.cover_url)}
                         alt={rep.name}
                         className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-110"
                         loading="lazy"
@@ -100,7 +101,7 @@ const MeusRepertoriosPage = () => {
                   <RepertorioBadge text={rep.badge_text} bgColor={rep.badge_bg_color} textColor={rep.badge_text_color} />
                   {rep.cover_url ? (
                     <img
-                      src={rep.cover_url}
+                      {...repertoireCoverImage(rep.cover_url)}
                       alt={rep.name}
                       className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-110"
                       loading="lazy"

@@ -9,19 +9,25 @@ import {
   PaginationEllipsis 
 } from "@/components/ui/pagination";
 
-export const usePagination = <T,>(items: T[] = [], itemsPerPage: number = 24) => {
-  const [currentPage, setCurrentPage] = useState(1);
+export const usePagination = <T,>(items: T[] = [], itemsPerPage: number = 24, server?: {
+  total: number;
+  page: number;
+  onPageChange: (page: number) => void;
+}) => {
+  const [localPage, setLocalPage] = useState(1);
+  const currentPage = server?.page ?? localPage;
 
-  const totalPages = Math.ceil(items.length / itemsPerPage);
+  const totalPages = Math.ceil((server?.total ?? items.length) / itemsPerPage);
   
   const paginatedItems = useMemo(() => {
+    if (server) return items;
     const start = (currentPage - 1) * itemsPerPage;
     return items.slice(start, start + itemsPerPage);
-  }, [items, currentPage, itemsPerPage]);
+  }, [items, currentPage, itemsPerPage, server]);
 
   const goToPage = (page: number) => {
     const targetPage = Math.min(Math.max(1, page), totalPages);
-    setCurrentPage(targetPage);
+    (server?.onPageChange ?? setLocalPage)(targetPage);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 

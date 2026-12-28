@@ -5,17 +5,18 @@ import { useAuth } from "@/hooks/useUser";
 
 export const useOnlineStatus = () => {
   const { user } = useAuth();
+  const userId = user?.id;
   const location = useLocation();
 
   useEffect(() => {
-    if (!user) return;
+    if (!userId) return;
 
     const updateStatus = async () => {
       try {
         await supabase
           .from("online_users")
           .upsert({
-            user_id: user.id,
+            user_id: userId,
             last_seen_at: new Date().toISOString(),
             path: location.pathname,
             user_agent: navigator.userAgent.slice(0, 200),
@@ -31,12 +32,18 @@ export const useOnlineStatus = () => {
       }
     };
 
-    // Update immediately on mount or path change
-    updateStatus();
-
-    // Set up interval to heartbeat every 60 seconds
-    const interval = setInterval(updateStatus, 60000);
-
-    return () => clearInterval(interval);
-  }, [user, location.pathname]);
+    let interval: ReturnType<typeof setInterval> | undefined;
+    const syncVisibility = () => {
+      clearInterval(interval);
+      if (document.visibilityState !== "visible") return;
+      void updateStatus();
+      interval = setInterval(updateStatus, 60000);
+    };
+    syncVisibility();
+    document.addEventListener("visibilitychange", syncVisibility);
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener("visibilitychange", syncVisibility);
+    };
+  }, [userId, location.pathname]);
 };

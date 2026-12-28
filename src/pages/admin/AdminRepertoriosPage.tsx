@@ -1,6 +1,7 @@
 import { useState, useRef } from "react";
 import { useRepertorios, useCreateRepertorio, useDeleteRepertorio, useRepertorioMusicas, useAddMusicasToRepertorio, useRemoveMusicaFromRepertorio, useUpdateRepertorio, useClearRepertorio } from "@/hooks/useRepertorios";
 import { useMusicas } from "@/hooks/useMusics";
+import { repertoireCoverImage } from "@/lib/repertoireCovers";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -262,7 +263,7 @@ const AdminRepertoriosPage = () => {
                             </div>
                           ) : r.cover_url ? (
                             <div className="h-14 w-10 rounded border overflow-hidden bg-muted">
-                              <img src={r.cover_url} alt={r.name} className="h-full w-full object-cover" />
+                              <img {...repertoireCoverImage(r.cover_url, "128px")} alt={r.name} className="h-full w-full object-cover" />
                             </div>
                           ) : (
                             <div className="h-14 w-10 rounded border flex items-center justify-center bg-muted text-muted-foreground">
@@ -427,7 +428,7 @@ const AdminRepertoriosPage = () => {
                     <div className="flex gap-4">
                       <div className="h-20 w-14 shrink-0 rounded border overflow-hidden bg-muted">
                         {r.cover_url ? (
-                          <img src={r.cover_url} alt={r.name} className="h-full w-full object-cover" />
+                          <img {...repertoireCoverImage(r.cover_url, "128px")} alt={r.name} className="h-full w-full object-cover" />
                         ) : (
                           <div className="h-full w-full flex items-center justify-center">
                             <ImageIcon className="h-6 w-6 text-muted-foreground" />

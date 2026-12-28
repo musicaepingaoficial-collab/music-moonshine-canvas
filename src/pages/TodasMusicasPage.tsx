@@ -1,8 +1,8 @@
-import { useState, useMemo } from "react";
+import { useState, useEffect } from "react";
 import { Banner } from "@/components/ui/Banner";
 import { MusicCard } from "@/components/music/MusicCard";
 import { motion } from "framer-motion";
-import { useMusicas } from "@/hooks/useMusics";
+import { CATALOG_PAGE_SIZE, useCatalogCount, useCatalogPage } from "@/hooks/useCatalogPages";
 import { MusicGridSkeleton } from "@/components/ui/Skeletons";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ErrorState } from "@/components/ui/ErrorState";
@@ -14,31 +14,32 @@ import { usePlayerStore } from "@/stores/playerStore";
 import { toast } from "sonner";
 
 const TodasMusicasPage = () => {
-  const { data: musicas, isLoading, error, refetch } = useMusicas();
   const [searchTerm, setSearchTerm] = useState("");
+  const [view, setView] = useState({ search: "", page: 1 });
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      const search = searchTerm.trim();
+      setView(previous => previous.search === search ? previous : { search, page: 1 });
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [searchTerm]);
 
-  const filteredMusicas = useMemo(() => {
-    if (!musicas) return [];
-    if (!searchTerm.trim()) return musicas;
-    
-    const term = searchTerm.toLowerCase();
-    return musicas.filter(
-      (m) =>
-        m.title.toLowerCase().includes(term) ||
-        m.artist.toLowerCase().includes(term)
-    );
-  }, [musicas, searchTerm]);
-
-  const { paginatedItems, PaginationComponent } = usePagination(filteredMusicas, 24);
+  const { data: total } = useCatalogCount();
+  const { data: filteredTotal } = useCatalogCount(view.search);
+  const { data: musicas, isLoading, error, refetch, queuePage } = useCatalogPage({ search: view.search }, view.page);
+  const { paginatedItems, PaginationComponent } = usePagination(musicas, CATALOG_PAGE_SIZE, {
+    page: view.page, total: filteredTotal ?? 0,
+    onPageChange: page => setView(previous => ({ ...previous, page })),
+  });
 
   return (
     <div className="space-y-8">
       <div className="flex items-center justify-between gap-4">
         <Banner 
           title="Todas as Músicas" 
-          subtitle={`${musicas?.length ?? 0} músicas disponíveis na coleção.`} 
+          subtitle={`${total ?? 0} músicas disponíveis na coleção.`}
         />
-        {!isLoading && !error && filteredMusicas.length > 0 && (
+        {!isLoading && !error && paginatedItems.length > 0 && (
           <Button
             size="sm"
             variant="outline"
@@ -102,7 +103,8 @@ const TodasMusicasPage = () => {
                   coverUrl={t.cover_url} 
                   fileUrl={t.file_url} 
                   driveId={t.drive_id} 
-                  queueContext={filteredMusicas}
+                  queueContext={paginatedItems}
+                  queuePage={queuePage(filteredTotal ?? 0)}
                 />
               </motion.div>
             ))}

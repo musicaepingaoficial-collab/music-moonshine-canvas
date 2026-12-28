@@ -125,7 +125,7 @@ export function useAssinatura(userId?: string | null) {
     },
     enabled: !!userId,
     staleTime: 30_000,
-    refetchOnWindowFocus: true,
+    refetchOnWindowFocus: query => !query.state.data || Date.now() - query.state.dataUpdatedAt >= 60_000,
     refetchOnReconnect: true,
   });
 }

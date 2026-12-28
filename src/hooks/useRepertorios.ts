@@ -1,6 +1,7 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import type { Musica } from "@/types/database";
+import { buildRepertoireCoverVariants } from "@/lib/repertoireCovers";
 
 export interface Repertorio {
   id: string;
@@ -22,16 +23,20 @@ export interface RepertorioWithCount extends Repertorio {
 }
 
 export async function uploadRepertorioCover(file: File, repertorioId: string): Promise<string> {
-  const ext = file.name.split(".").pop() || "jpg";
-  const path = `${repertorioId}.${ext}`;
-
-  const { error } = await supabase.storage
-    .from("repertorio-covers")
-    .upload(path, file, { upsert: true, contentType: file.type });
-  if (error) throw error;
-
-  const { data } = supabase.storage.from("repertorio-covers").getPublicUrl(path);
-  return `${data.publicUrl}?t=${Date.now()}`;
+  const ext = file.name.split(".").pop()?.replace(/[^a-z0-9]/gi, "") || "jpg";
+  const version = `v1-${crypto.randomUUID()}`;
+  const prefix = `${repertorioId}/${version}`;
+  const variants = await buildRepertoireCoverVariants(file);
+  const bucket = supabase.storage.from("repertorio-covers");
+  const uploads = await Promise.all([
+    bucket.upload(`${prefix}-original.${ext}`, file, { contentType: file.type }),
+    ...variants.map(({ width, blob }) => bucket.upload(`${prefix}-${width}.webp`, blob, {
+      contentType: "image/webp", cacheControl: "31536000",
+    })),
+  ]);
+  const failure = uploads.find(upload => upload.error)?.error;
+  if (failure) throw failure;
+  return bucket.getPublicUrl(`${prefix}-640.webp`).data.publicUrl;
 }
 
 const db = supabase as any;
@@ -46,26 +51,14 @@ export function useRepertorios() {
         .order("created_at", { ascending: false });
       if (error) throw error;
 
-      const withCounts = await Promise.all(
-        (data ?? []).map(async (r: Repertorio) => {
-          const { count } = await db
-            .from("repertorio_musicas")
-            .select("*", { count: "exact", head: true })
-            .eq("repertorio_id", r.id);
-            
-          const { data: sizeData } = await db
-            .from("repertorio_musicas")
-            .select("musicas(file_size)")
-            .eq("repertorio_id", r.id);
-            
-          const totalSize = (sizeData ?? []).reduce((sum: number, rm: any) => {
-            return sum + (rm.musicas?.file_size || 0);
-          }, 0);
-          
-          return { ...r, musica_count: count ?? 0, total_size: totalSize } as RepertorioWithCount;
-        })
-      );
-      return withCounts;
+      const { data: totals, error: totalsError } = await supabase.rpc("catalog_repertoire_totals");
+      if (totalsError) throw totalsError;
+      const byRepertoire = new Map(totals.map(total => [total.repertoire_id, total]));
+      return (data ?? []).map((r: Repertorio) => ({
+        ...r,
+        musica_count: byRepertoire.get(r.id)?.track_count ?? 0,
+        total_size: byRepertoire.get(r.id)?.total_bytes ?? 0,
+      }));
     },
   });
 }
@@ -116,13 +109,17 @@ export function useCreateRepertorio() {
 
       if (input.coverFile && data) {
         const coverUrl = await uploadRepertorioCover(input.coverFile, data.id);
-        await db.from("repertorios").update({ cover_url: coverUrl }).eq("id", data.id);
+        const { error: coverError } = await db.from("repertorios").update({ cover_url: coverUrl }).eq("id", data.id);
+        if (coverError) throw coverError;
         return { ...data, cover_url: coverUrl };
       }
 
       return data;
     },
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["repertorios"] }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["repertorios"] });
+      qc.invalidateQueries({ queryKey: ["public-sales-repertorios"] });
+    },
   });
 }
 
@@ -152,6 +149,7 @@ export function useUpdateRepertorio() {
     onSuccess: (_, vars) => {
       qc.invalidateQueries({ queryKey: ["repertorios"] });
       qc.invalidateQueries({ queryKey: ["repertorio", vars.repertorioId] });
+      qc.invalidateQueries({ queryKey: ["public-sales-repertorios"] });
     },
   });
 }
@@ -171,6 +169,7 @@ export function useUpdateRepertorioCover() {
     onSuccess: (_, vars) => {
       qc.invalidateQueries({ queryKey: ["repertorios"] });
       qc.invalidateQueries({ queryKey: ["repertorio", vars.repertorioId] });
+      qc.invalidateQueries({ queryKey: ["public-sales-repertorios"] });
     },
   });
 }

@@ -3,6 +3,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { MusicCard } from "@/components/music/MusicCard";
+import { repertoireCoverImage } from "@/lib/repertoireCovers";
 import { MusicListRow } from "@/components/music/MusicListRow";
 import { usePlayerStore } from "@/stores/playerStore";
 import { Banner } from "@/components/ui/Banner";
@@ -31,35 +32,7 @@ import { useMemo, useRef, useState, useEffect } from "react";
 import type { Musica } from "@/types/database";
 import { useHasActiveSubscription } from "@/hooks/useUser";
 import { usePagination } from "@/hooks/usePagination";
-
-interface FolderGroup {
-  name: string | null;
-  musicas: Musica[];
-}
-
-function groupBySubfolder(musicas: Musica[]): FolderGroup[] {
-  const map = new Map<string | null, Musica[]>();
-  for (const m of musicas) {
-    const key = m.subfolder || null;
-    if (!map.has(key)) map.set(key, []);
-    map.get(key)!.push(m);
-  }
-
-  const groups: FolderGroup[] = [];
-  const sorted = [...map.entries()].sort((a, b) => {
-    if (a[0] === null) return 1;
-    if (b[0] === null) return -1;
-    // Sort by depth (number of slashes) first, then alphabetically
-    const depthA = (a[0].match(/\//g) || []).length;
-    const depthB = (b[0].match(/\//g) || []).length;
-    if (depthA !== depthB) return depthA - depthB;
-    return a[0].localeCompare(b[0]);
-  });
-  for (const [name, musicas] of sorted) {
-    groups.push({ name, musicas });
-  }
-  return groups;
-}
+import { CATALOG_PAGE_SIZE, useCatalogPage } from "@/hooks/useCatalogPages";
 
 function formatFileSize(bytes: number): string {
   if (bytes === 0) return "0 B";
@@ -123,39 +96,19 @@ const RepertorioPage = () => {
     enabled: !!id,
   });
 
-  const { data: musicas, isLoading: loadingMusicas } = useQuery<Musica[]>({
-    queryKey: ["repertorio-musicas", id],
+  const folders = useQuery({
+    queryKey: ["repertorio-musicas", id, "folders"],
     queryFn: async () => {
-      const allMusicas: Musica[] = [];
-      let offset = 0;
-      const limit = 1000;
-
-      while (true) {
-        const { data, error } = await supabase
-          .from("repertorio_musicas")
-          .select("musica_id, musicas(*)")
-          .eq("repertorio_id", id!)
-          .range(offset, offset + limit - 1);
-          
-        if (error) throw error;
-        if (!data || data.length === 0) break;
-
-        allMusicas.push(...(data as any[]).map((rm) => rm.musicas as Musica));
-        if (data.length < limit) break;
-        offset += limit;
-      }
-
-      return allMusicas;
+      const { data, error } = await supabase.rpc("catalog_repertoire_folders", { p_repertoire: id! });
+      if (error) throw error;
+      return data;
     },
     enabled: !!id,
   });
 
-  const totalSize = useMemo(() => {
-    if (!musicas) return 0;
-    return musicas.reduce((sum, m) => sum + (m.file_size || 0), 0);
-  }, [musicas]);
-
-  const groups = useMemo(() => groupBySubfolder(musicas ?? []), [musicas]);
+  const groups = useMemo(() => folders.data ?? [], [folders.data]);
+  const totalSize = groups.reduce((sum, folder) => sum + folder.total_bytes, 0);
+  const totalTracks = groups.reduce((sum, folder) => sum + folder.track_count, 0);
   const hasFolders = groups.some((g) => g.name !== null);
 
   // Group folders by their parent folder for hierarchical navigation
@@ -233,23 +186,21 @@ const RepertorioPage = () => {
     });
   };
 
-  const [selectedFolder, setSelectedFolder] = useState<string | null>(null);
-
-  const displayMusicas = useMemo(() => {
-    if (!selectedFolder) {
-      return groups.find(g => g.name === null)?.musicas ?? [];
-    }
-    return groups.find(g => g.name === selectedFolder)?.musicas ?? [];
-  }, [groups, selectedFolder]);
-
-  const { paginatedItems, PaginationComponent } = usePagination(displayMusicas, 24);
+  const [selection, setSelection] = useState<{ folder: string | null; page: number }>({ folder: null, page: 1 });
+  const selectedFolder = selection.folder;
+  const setSelectedFolder = (folder: string | null) => setSelection({ folder, page: 1 });
+  const folderTotal = groups.find(g => g.name === selectedFolder)?.track_count ?? 0;
+  const trackPage = useCatalogPage({ repertoire: id, folder: selectedFolder }, selection.page, !!id && folderTotal > 0);
+  const { paginatedItems, PaginationComponent } = usePagination(trackPage.data, CATALOG_PAGE_SIZE, {
+    total: folderTotal, page: selection.page, onPageChange: page => setSelection({ folder: selectedFolder, page }),
+  });
 
   // If selected folder is removed or empty, reset
   useEffect(() => {
-    if (selectedFolder && !groups.some(g => g.name === selectedFolder)) {
-      setSelectedFolder(null);
+    if (folders.isSuccess && selectedFolder && !groups.some(g => g.name === selectedFolder)) {
+      setSelection({ folder: null, page: 1 });
     }
-  }, [groups, selectedFolder]);
+  }, [folders.isSuccess, groups, selectedFolder]);
 
   // Avisa o usuário se ele tentar fechar a aba durante um download
   useEffect(() => {
@@ -379,33 +330,38 @@ const RepertorioPage = () => {
     }
   };
 
-  const handleDownloadAll = () => {
-    if (!musicas?.length && !repertorio?.ready_zip_enabled) return;
+  const [preparingArchive, setPreparingArchive] = useState(false);
+  const handleArchiveOptions = async (folder?: string) => {
+    if (!id || preparingArchive || (!totalTracks && !repertorio?.ready_zip_enabled)) return;
     if (!hasAccess) {
-      toast.error("Assine um plano para baixar repertórios.");
+      toast.error(folder ? "Assine um plano para baixar pastas." : "Assine um plano para baixar repertórios.");
       navigate("/planos");
       return;
     }
-    setPendingDownload({
-      items: (musicas ?? []).map((m) => ({ id: m.id, fileSize: m.file_size })),
-      wholeRepertoire: true,
-      name: repertorio?.name ?? "repertorio",
-      label: "o repertório completo",
-    });
-  };
-
-  const handleDownloadFolder = (folder: string, tracks: Musica[]) => {
-    if (!tracks.length) return;
-    if (!hasAccess) {
-      toast.error("Assine um plano para baixar pastas.");
-      navigate("/planos");
-      return;
+    setPreparingArchive(true);
+    try {
+      const items: DownloadArchiveItem[] = [];
+      const limit = 1000;
+      for (let offset = 0; ; offset += limit) {
+        let query = supabase.from("repertorio_musicas").select("musicas!inner(id,file_size)")
+          .eq("repertorio_id", id).order("created_at").order("id").range(offset, offset + limit - 1);
+        if (folder) query = query.eq("musicas.subfolder", folder);
+        const { data, error } = await query;
+        if (error) throw error;
+        items.push(...data.map(({ musicas: track }) => ({ id: track.id, fileSize: track.file_size })));
+        if (data.length < limit) break;
+      }
+      if (!items.length && (folder || !repertorio?.ready_zip_enabled)) return;
+      setPendingDownload({
+        items, wholeRepertoire: !folder,
+        name: folder ? `${repertorio?.name ?? "repertorio"}_${folder}` : repertorio?.name ?? "repertorio",
+        label: folder ? `a pasta "${folder.split("/").pop()}"` : "o repertório completo",
+      });
+    } catch {
+      toast.error("Não foi possível preparar as opções de download.");
+    } finally {
+      setPreparingArchive(false);
     }
-    setPendingDownload({
-      items: tracks.map((m) => ({ id: m.id, fileSize: m.file_size })),
-      name: `${repertorio?.name ?? "repertorio"}_${folder}`,
-      label: `a pasta "${folder.split("/").pop()}"`,
-    });
   };
 
   const downloadPlan = useMemo(() => {
@@ -422,7 +378,7 @@ const RepertorioPage = () => {
     };
   }, [pendingDownload]);
 
-  const isLoading = loadingRep || loadingMusicas;
+  const isLoading = loadingRep || folders.isLoading;
 
   if (isLoading) {
     return (
@@ -454,7 +410,7 @@ const RepertorioPage = () => {
               className="min-w-0 max-w-full overflow-hidden"
               variants={{ hidden: { opacity: 0, y: 8 }, show: { opacity: 1, y: 0 } }}
             >
-              <MusicListRow musica={t} queueContext={displayMusicas} index={i} />
+              <MusicListRow musica={t} queueContext={tracks} queuePage={trackPage.queuePage(folderTotal)} index={(selection.page - 1) * CATALOG_PAGE_SIZE + i} />
             </motion.div>
           ))}
         </motion.div>
@@ -480,7 +436,8 @@ const RepertorioPage = () => {
               coverUrl={t.cover_url}
               fileUrl={t.file_url}
               driveId={t.drive_id}
-              queueContext={displayMusicas}
+              queueContext={tracks}
+              queuePage={trackPage.queuePage(folderTotal)}
             />
           </motion.div>
         ))}
@@ -501,7 +458,7 @@ const RepertorioPage = () => {
               aria-label="Capa do repertÃ³rio"
             >
               {repertorio?.cover_url ? (
-                <img src={repertorio.cover_url} alt="Capa" className="h-full w-full object-cover" />
+                <img {...repertoireCoverImage(repertorio.cover_url, "112px")} alt="Capa" className="h-full w-full object-cover" />
               ) : (
                 <div className="flex flex-col items-center gap-1 text-muted-foreground transition-colors">
                   <Music2 className="h-5 w-5 sm:h-6 sm:w-6" />
@@ -513,12 +470,12 @@ const RepertorioPage = () => {
                 {repertorio?.name ?? "Carregando..."}
               </h1>
               <p className="text-sm text-muted-foreground">
-                {repertorio?.description ?? `${musicas?.length ?? 0} Musicas Neste Repertório`}
+                {repertorio?.description ?? `${totalTracks} Musicas Neste Repertório`}
               </p>
               <div className="flex items-center justify-center sm:justify-start gap-4 text-xs text-muted-foreground pt-1">
                 <span className="flex items-center gap-1">
                   <Music2 className="h-3.5 w-3.5" />
-                  {musicas?.length ?? 0} Musicas
+                  {totalTracks} Musicas
                 </span>
                 {totalSize > 0 && (
                   <span className="flex items-center gap-1">
@@ -546,18 +503,18 @@ const RepertorioPage = () => {
               <ArrowLeft className="mr-1 h-4 w-4" /> Voltar
             </Button>
             <div className="flex min-w-0 flex-1 items-center justify-end gap-2 overflow-hidden">
-              {((musicas?.length ?? 0) > 0 || repertorio?.ready_zip_enabled) && (
+              {(totalTracks > 0 || repertorio?.ready_zip_enabled) && (
                 <div className="flex min-w-0 items-center justify-end gap-2 overflow-hidden">
                   <Button
-                    onClick={handleDownloadAll}
-                    disabled={downloading}
+                    onClick={() => void handleArchiveOptions()}
+                    disabled={downloading || preparingArchive}
                     size="sm"
                     aria-label="Baixar repertório completo"
                     className="min-w-0 max-w-[116px] px-2 sm:max-w-none sm:px-3"
                   >
                     <Download className="h-4 w-4 shrink-0 sm:mr-1" />
                     <span className="truncate sm:inline">
-                      {downloading ? "Baixando..." : "Baixar tudo"}
+                      {preparingArchive ? "Preparando..." : downloading ? "Baixando..." : "Baixar tudo"}
                     </span>
                   </Button>
                 </div>
@@ -678,7 +635,9 @@ const RepertorioPage = () => {
 
           {isLoading ? (
             <MusicGridSkeleton count={6} />
-          ) : (musicas?.length ?? 0) > 0 ? (
+          ) : folders.isError ? (
+            <ErrorState message="Erro ao carregar as pastas." onRetry={() => folders.refetch()} />
+          ) : totalTracks > 0 ? (
               <div className="min-w-0 max-w-full space-y-6 overflow-hidden">
               <div className="mb-6 min-w-0 max-w-full space-y-4 overflow-hidden">
                 {/* Breadcrumbs */}
@@ -747,7 +706,7 @@ const RepertorioPage = () => {
                         const folderName = folder.split('/').pop() || folder;
                         const isSelected = selectedFolder === folder;
                         const hasFiles = groups.some(g => g.name === folder);
-                        const count = groups.find(g => g.name === folder)?.musicas.length;
+                        const count = groups.find(g => g.name === folder)?.track_count;
 
                         return (
                           <div key={folder} className="group relative min-w-0 overflow-hidden">
@@ -846,8 +805,8 @@ const RepertorioPage = () => {
                       <Button
                         variant="outline"
                         size="sm"
-                        onClick={() => handleDownloadFolder(selectedFolder, displayMusicas)}
-                        disabled={downloading}
+                        onClick={() => void handleArchiveOptions(selectedFolder)}
+                        disabled={downloading || preparingArchive}
                         className="h-8 max-w-[118px] px-2 sm:max-w-none sm:px-3"
                       >
                         {downloading ? (
@@ -861,7 +820,11 @@ const RepertorioPage = () => {
                   </div>
                 </div>
                 
-                {paginatedItems.length > 0 ? (
+                {trackPage.isError ? (
+                  <ErrorState message="Erro ao carregar as faixas." onRetry={() => trackPage.refetch()} />
+                ) : trackPage.isLoading ? (
+                  <MusicGridSkeleton count={12} />
+                ) : paginatedItems.length > 0 ? (
                   <>
                     {renderMusicItems(paginatedItems)}
                     <PaginationComponent />

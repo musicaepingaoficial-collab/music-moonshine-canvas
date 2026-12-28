@@ -1,3 +1,4 @@
+import { repertoireCoverImage } from "@/lib/repertoireCovers";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { Link, Navigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
@@ -658,7 +659,7 @@ export default function LandingPage() {
             {!loadingSalesRepertorios && salesRepertorios.map((c) => (
               <div key={c.id} className="group overflow-hidden rounded-xl border border-border/60 bg-card shadow-xl transition-all duration-300 hover:border-primary/60">
                 <div className="relative aspect-[3/4] overflow-hidden">
-                  <img src={c.cover_url} alt={`Capa do repertório ${c.name}`} loading="lazy"
+                  <img {...repertoireCoverImage(c.cover_url)} alt={`Capa do repertório ${c.name}`} loading="lazy"
                     className="absolute inset-0 h-full w-full object-cover transition-transform duration-500 group-hover:scale-105" />
                   {c.badge_text && (
                     <span className="absolute left-2 top-2 inline-flex rounded-full bg-primary/90 px-2 py-1 text-[10px] font-bold text-primary-foreground"

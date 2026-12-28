@@ -1812,6 +1812,22 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      catalog_track_page: {
+        Args: { p_search?: string; p_repertoire?: string; p_folder?: string; p_offset?: number; p_limit?: number }
+        Returns: { id: string; title: string; artist: string; cover_url: string | null; file_url: string | null; drive_id: string | null; subfolder: string | null }[]
+      }
+      catalog_repertoire_folders: {
+        Args: { p_repertoire: string }
+        Returns: { name: string | null; track_count: number; total_bytes: number }[]
+      }
+      catalog_track_count: {
+        Args: { p_search?: string }
+        Returns: number
+      }
+      catalog_repertoire_totals: {
+        Args: never
+        Returns: { repertoire_id: string; track_count: number; total_bytes: number }[]
+      }
       get_campaign_coupon: { Args: Record<PropertyKey, never>; Returns: Json }
       heartbeat_checkout_presence: {
         Args: { p_session_id: string; p_token?: string }

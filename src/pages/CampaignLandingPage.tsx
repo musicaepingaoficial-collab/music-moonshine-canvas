@@ -1,3 +1,4 @@
+import { repertoireCoverImage } from "@/lib/repertoireCovers";
 import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
@@ -305,9 +306,11 @@ export default function CampaignLandingPage() {
           </div>}
           <ul className="grid gap-4 sm:grid-cols-3">
             {recent.map(item => {
-              const cover = item.id === repertoireWithUnverifiedBonus ? reiDoParedaoCover : campaignImageUrl(item.cover_url ?? "");
+              const originalPromoCover = item.id === repertoireWithUnverifiedBonus
+                && item.cover_url?.endsWith(`/${repertoireWithUnverifiedBonus}.png?t=1797929191951`);
+              const cover = originalPromoCover ? reiDoParedaoCover : campaignImageUrl(item.cover_url ?? "");
               return <li key={item.id} className="min-w-0 rounded-2xl border border-zinc-800 bg-zinc-900 p-4">
-                {cover ? <img src={cover} alt="" loading="lazy" width={256} height={455} className={`block ${catalogCoverClass} object-contain`} />
+                {cover ? <img {...repertoireCoverImage(cover, "(max-width: 639px) 256px, 192px")} alt="" loading="lazy" width={256} height={455} className={`block ${catalogCoverClass} object-contain`} />
                   : <div aria-hidden="true" className={`grid ${catalogCoverClass} place-items-center bg-gradient-to-br from-lime-950 to-zinc-800`}><ListMusic className="size-12 text-lime-300" /></div>}
                 <h3 className="break-words font-bold">{campaignRepertoireName(item)}</h3>
                 {typeof item.track_count === "number" && item.track_count > 0 && <p className="mt-1 text-sm text-lime-200">{item.track_count.toLocaleString("pt-BR")} faixas</p>}

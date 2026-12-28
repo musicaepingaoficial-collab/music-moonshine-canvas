@@ -4,7 +4,7 @@ import { Link } from "react-router-dom";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { useToggleFavorito, useFavoritos } from "@/hooks/useFavorites";
-import { usePlayerStore } from "@/stores/playerStore";
+import { usePlayerStore, type QueuePage } from "@/stores/playerStore";
 import { useHasActiveSubscription } from "@/hooks/useUser";
 import { downloadSingle } from "@/services/zipService";
 import { AddToQueueButton } from "./AddToQueueButton";
@@ -13,10 +13,11 @@ import type { Musica } from "@/types/database";
 interface Props {
   musica: Musica;
   queueContext?: Musica[];
+  queuePage?: QueuePage;
   index?: number;
 }
 
-export function MusicListRow({ musica, queueContext, index }: Props) {
+export function MusicListRow({ musica, queueContext, queuePage, index }: Props) {
   const toggleFav = useToggleFavorito();
   const { data: favoritos } = useFavoritos();
   const [downloading, setDownloading] = useState(false);
@@ -32,7 +33,7 @@ export function MusicListRow({ musica, queueContext, index }: Props) {
 
   const handleToggle = () => {
     if (isThisPlaying) pause();
-    else play(musica, queueContext);
+    else play(musica, queueContext, { queuePage });
   };
 
   const handleFavorite = () => {

@@ -1,3 +1,4 @@
+import { repertoireCoverImage } from "@/lib/repertoireCovers";
 import { Banner } from "@/components/ui/Banner";
 import { MusicGridSkeleton } from "@/components/ui/Skeletons";
 import { AdBanner } from "@/components/ads/AdBanner";
@@ -54,7 +55,7 @@ const AllRepertorios = () => {
                 <RepertorioBadge text={rep.badge_text} bgColor={rep.badge_bg_color} textColor={rep.badge_text_color} />
                 {rep.cover_url ? (
                   <img 
-                    src={rep.cover_url} 
+                    {...repertoireCoverImage(rep.cover_url)}
                     alt={rep.name} 
                     className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-110" 
                   />
@@ -99,7 +100,7 @@ const AllRepertorios = () => {
             <RepertorioBadge text={rep.badge_text} bgColor={rep.badge_bg_color} textColor={rep.badge_text_color} />
             {rep.cover_url ? (
               <img 
-                src={rep.cover_url} 
+                {...repertoireCoverImage(rep.cover_url)}
                 alt={rep.name} 
                 className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-110" 
               />

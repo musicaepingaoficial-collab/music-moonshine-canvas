@@ -210,9 +210,31 @@ async function getStreamUrl(fileId: string): Promise<string> {
   return data.url;
 }
 
+export type QueuePage = {
+  page: number;
+  load: (direction: 1 | -1, fromPage: number) => Promise<{ page: number; tracks: Musica[] } | null>;
+};
+
+async function advanceQueuePage(source: QueuePage, trackId: string, direction: 1 | -1, get: () => PlayerState) {
+  try {
+    const result = await source.load(direction, source.page);
+    const state = get();
+    if (state.currentTrack?.id !== trackId || state.queuePage !== source) return;
+    if (result?.tracks.length) {
+      const tracks = result.tracks;
+      state.play(tracks[direction === 1 ? 0 : tracks.length - 1], tracks, { queuePage: { ...source, page: result.page } });
+    } else {
+      state.play(state.queue[direction === 1 ? 0 : state.queue.length - 1]);
+    }
+  } catch {
+    toast.error("Não foi possível carregar a próxima página da fila.");
+  }
+}
+
 interface PlayerState {
   currentTrack: Musica | null;
   queue: Musica[];
+  queuePage?: QueuePage;
   isPlaying: boolean;
   volume: number;
   muted: boolean;
@@ -222,7 +244,7 @@ interface PlayerState {
   isLoading: boolean;
   recoveryStatus: "idle" | "reconnecting" | "failed";
 
-  play: (track: Musica, queueContext?: Musica[], options?: { forceRefresh?: boolean; resumeAtSeconds?: number }) => void;
+  play: (track: Musica, queueContext?: Musica[], options?: { forceRefresh?: boolean; resumeAtSeconds?: number; queuePage?: QueuePage }) => void;
   recoverCurrentTrack: (reason: string) => void;
   pause: () => void;
   resume: () => void;
@@ -283,7 +305,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
 
     // If a new queue context is provided, update the queue
     if (queueContext && queueContext.length > 0) {
-      set({ queue: queueContext });
+      set({ queue: queueContext, queuePage: options?.queuePage });
     } else {
       const exists = queue.find((t) => t.id === track.id);
       if (!exists) {
@@ -520,22 +542,30 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
 
 
   next: () => {
-    const { queue, currentTrack } = get();
+    const { queue, currentTrack, queuePage } = get();
     if (!currentTrack || queue.length === 0) return;
     const idx = queue.findIndex((t) => t.id === currentTrack.id);
+    if (queuePage && idx === queue.length - 1) {
+      void advanceQueuePage(queuePage, currentTrack.id, 1, get);
+      return;
+    }
     const nextTrack = queue[(idx + 1) % queue.length];
     get().play(nextTrack);
   },
 
   previous: () => {
-    const { queue, currentTrack } = get();
+    const { queue, currentTrack, queuePage } = get();
     if (!currentTrack || queue.length === 0) return;
     const idx = queue.findIndex((t) => t.id === currentTrack.id);
+    if (queuePage && idx === 0) {
+      void advanceQueuePage(queuePage, currentTrack.id, -1, get);
+      return;
+    }
     const prevTrack = queue[(idx - 1 + queue.length) % queue.length];
     get().play(prevTrack);
   },
 
-  setQueue: (tracks) => set({ queue: tracks }),
+  setQueue: (tracks) => set({ queue: tracks, queuePage: undefined }),
   addToQueue: (track) => {
     const { queue } = get();
     if (!queue.find((t) => t.id === track.id)) {
@@ -578,7 +608,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
 
   clearQueue: () => {
     const { currentTrack } = get();
-    set({ queue: currentTrack ? [currentTrack] : [] });
+    set({ queue: currentTrack ? [currentTrack] : [], queuePage: undefined });
   },
 
   setVolume: (vol) => {
