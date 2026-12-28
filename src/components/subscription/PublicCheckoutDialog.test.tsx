@@ -3,15 +3,15 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PublicCheckoutDialog } from "./PublicCheckoutDialog";
 
-const mocks = vi.hoisted(() => ({ checkEmail: vi.fn(), createPix: vi.fn(), track: vi.fn(), rpc: vi.fn() }));
+const mocks = vi.hoisted(() => ({ checkEmail: vi.fn(), createPix: vi.fn(), track: vi.fn(), rpc: vi.fn(), claim: vi.fn(), google: vi.fn() }));
 vi.mock("@/services/paymentService", () => ({
   checkEmailExists: mocks.checkEmail,
   createAnonymousPixPayment: mocks.createPix,
-  processAnonymousCardPayment: vi.fn(), claimPendingSubscription: vi.fn(), pollPendingApproved: vi.fn(),
+  processAnonymousCardPayment: vi.fn(), claimPendingSubscription: mocks.claim, pollPendingApproved: vi.fn(),
 }));
-vi.mock("@/lib/pixels", () => ({ trackEvent: mocks.track }));
+vi.mock("@/lib/pixels", () => ({ trackEvent: mocks.track, trackGoogleAdsConversion: mocks.google }));
 vi.mock("@/lib/mercadoPagoLoader", () => ({ loadMercadoPagoSdk: vi.fn().mockRejectedValue(new Error("offline")) }));
-vi.mock("@/integrations/supabase/client", () => ({ supabase: { rpc: mocks.rpc, auth: { signInWithPassword: vi.fn() } } }));
+vi.mock("@/integrations/supabase/client", () => ({ supabase: { rpc: mocks.rpc, auth: { signInWithPassword: vi.fn().mockResolvedValue({ error: null }) } } }));
 vi.mock("sonner", () => ({ toast: { error: vi.fn(), success: vi.fn(), info: vi.fn() } }));
 
 function checkout(slug = "anual") {
@@ -33,6 +33,23 @@ beforeEach(() => { vi.stubGlobal("ResizeObserver", class { observe() {} unobserv
 afterEach(cleanup);
 
 describe("Checkout público", () => {
+  it("envia cadastro somente ao Google e só após criar a conta", async () => {
+    mocks.createPix.mockResolvedValueOnce({ id: 42, status: "approved", pending_id: "pending", claim_token: "token" });
+    mocks.claim.mockRejectedValueOnce(new Error("falha simulada")).mockResolvedValueOnce({ success: true, email: "test@example.invalid" });
+    checkout(); fill();
+    fireEvent.click(screen.getByRole("button", { name: /Continuar para pagamento/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "Gerar QR Code PIX" }));
+    const submit = await screen.findByRole("button", { name: /Criar conta e entrar/ });
+    for (const input of document.querySelectorAll('input[type="password"]')) {
+      fireEvent.change(input, { target: { value: "SenhaTeste123" } });
+    }
+    fireEvent.click(submit);
+    await waitFor(() => expect(submit).toBeEnabled());
+    expect(mocks.google).not.toHaveBeenCalled();
+    fireEvent.click(submit);
+    await waitFor(() => expect(mocks.google).toHaveBeenCalledExactlyOnceWith("sign_up"));
+    expect(mocks.track).not.toHaveBeenCalledWith("sign_up", expect.anything());
+  });
   it("mostra o cupom após a espera e envia ao PIX o total confirmado no checkout", async () => {
     mocks.rpc.mockImplementation(async (name: string) => ({
       data: name === "get_campaign_coupon" ? { code: "CAMPANHA20", percent: 20 } : null,

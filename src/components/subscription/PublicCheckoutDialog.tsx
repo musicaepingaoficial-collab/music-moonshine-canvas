@@ -19,7 +19,7 @@ import {
   checkEmailExists, claimPendingSubscription, pollPendingApproved,
   type PaymentResponse,
 } from "@/services/paymentService";
-import { trackEvent } from "@/lib/pixels";
+import { trackEvent, trackGoogleAdsConversion } from "@/lib/pixels";
 import { loadMercadoPagoSdk } from "@/lib/mercadoPagoLoader";
 import { CheckoutPresence } from "@/components/subscription/CheckoutPresence";
 
@@ -425,6 +425,7 @@ export function PublicCheckoutDialog({ open, onOpenChange, plan, plans = [], onP
     setSubmitting(true);
     try {
       const result = await claimPendingSubscription({ pending_id: pendingId, claim_token: claimToken, password });
+      if (result.success) trackGoogleAdsConversion("sign_up");
       // login automático
       const { error: signInErr } = await supabase.auth.signInWithPassword({
         email: result.email, password,

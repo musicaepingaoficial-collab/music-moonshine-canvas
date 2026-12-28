@@ -242,6 +242,7 @@ export interface DispatchOptions {
   debug?: boolean;
   /** Disable automatic CAPI mirror for this call. */
   noCapi?: boolean;
+  noGoogleAds?: boolean;
 }
 
 export function dispatchEvent(
@@ -318,15 +319,7 @@ export function dispatchEvent(
   }
 
   // ── Google Ads ──
-  if (marketingOk && settings.google_ads_enabled && settings.google_ads_conversion_id && typeof window.gtag === "function") {
-    const labelKey = ADS_LABEL_KEY_MAP[event];
-    const label = labelKey ? (settings.google_ads_labels as Record<string, string>)?.[labelKey] : undefined;
-    if (label) {
-      const adsPayload = buildAdsConversionPayload(settings.google_ads_conversion_id, label, payload);
-      log("gtag Ads conversion", adsPayload);
-      window.gtag("event", "conversion", adsPayload);
-    }
-  }
+  if (marketingOk && !opts.noGoogleAds) trackGoogleAdsConversion(event, payload, settings);
 
   // ── UTMfy Script ──
   if (marketingOk && settings.utmify_enabled) {
@@ -381,11 +374,65 @@ export function dispatchEvent(
 
 let cachedSettings: PixelSettings | null | undefined;
 
+const GOOGLE_ADS_QUEUE_TIMEOUT = 15_000;
+type QueuedAdsConversion = {
+  labelKey: string;
+  payload: PixelPayload;
+  settings?: PixelSettings;
+  expires: ReturnType<typeof setTimeout>;
+};
+const pendingGoogleAds: QueuedAdsConversion[] = [];
+let googleAdsTagState: "loading" | "ready" | "blocked" | undefined;
+
+export function setGoogleAdsTagState(state: typeof googleAdsTagState) {
+  googleAdsTagState = state;
+  flushPendingGoogleAds();
+}
+
+export function flushPendingGoogleAds() {
+  const discard = !isCategoryAllowed("marketing") || googleAdsTagState === "blocked";
+  if (!discard && (googleAdsTagState === "loading" || typeof window.gtag !== "function")) return;
+
+  while (pendingGoogleAds.length) {
+    const item = pendingGoogleAds[0];
+    const settings = item.settings ?? cachedSettings;
+    if (!discard && !settings) break;
+    pendingGoogleAds.shift();
+    clearTimeout(item.expires);
+    if (discard || !settings?.google_ads_enabled || !settings.google_ads_conversion_id) continue;
+    const label = settings.google_ads_labels?.[item.labelKey];
+    if (!label) continue;
+    try {
+      window.gtag?.("event", "conversion", buildAdsConversionPayload(settings.google_ads_conversion_id, label, item.payload));
+    } catch {
+      // A tag de anúncios não pode interromper o checkout.
+    }
+  }
+}
+
+export function trackGoogleAdsConversion(event: PixelEvent, payload: PixelPayload = {}, settings?: PixelSettings) {
+  const labelKey = ADS_LABEL_KEY_MAP[event];
+  if (!labelKey || !isCategoryAllowed("marketing") || googleAdsTagState === "blocked") return;
+  const config = settings ?? cachedSettings;
+  if (config && (!config.google_ads_enabled || !config.google_ads_conversion_id || !config.google_ads_labels?.[labelKey])) return;
+  const item: QueuedAdsConversion = {
+    labelKey, settings: config ?? undefined,
+    payload: { value: payload.value, currency: payload.currency, transaction_id: payload.transaction_id },
+    expires: setTimeout(() => {
+      const index = pendingGoogleAds.indexOf(item);
+      if (index >= 0) pendingGoogleAds.splice(index, 1);
+    }, GOOGLE_ADS_QUEUE_TIMEOUT),
+  };
+  pendingGoogleAds.push(item);
+  flushPendingGoogleAds();
+}
+
 export function _setCachedPixelSettings(s: PixelSettings | null | undefined) {
   cachedSettings = s;
+  flushPendingGoogleAds();
   if (!s || pendingEventsBeforeSettings.length === 0) return;
   const queued = pendingEventsBeforeSettings.splice(0);
-  queued.forEach(({ event, payload, debug }) => dispatchEvent(event, payload, { settings: s, debug }));
+  queued.forEach(({ event, payload, debug }) => dispatchEvent(event, payload, { settings: s, debug, noGoogleAds: true }));
 }
 
 /**
@@ -506,6 +553,7 @@ function isDebugEnabled(): boolean {
 export function trackEvent(event: PixelEvent, payload: PixelPayload = {}, debug = false) {
   try {
     if (!cachedSettings) {
+      trackGoogleAdsConversion(event, payload);
       pendingEventsBeforeSettings.push({ event, payload, debug: debug || isDebugEnabled() });
       return;
     }

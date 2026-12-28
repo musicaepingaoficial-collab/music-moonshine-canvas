@@ -1,8 +1,58 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("@/hooks/useCookieConsent", () => ({
-  isCategoryAllowed: () => true,
-}));
+const consent = vi.hoisted(() => ({ allowed: true }));
+vi.mock("@/hooks/useCookieConsent", () => ({ isCategoryAllowed: () => consent.allowed }));
+
+describe("Fila exclusiva do Google Ads", () => {
+  const ads = () => ({ ...settings, meta_enabled: false, google_ads_enabled: true,
+    google_ads_conversion_id: "AW-123", google_ads_labels: { page_view: "page", sign_up: "signup", purchase: "buy" } });
+  beforeEach(() => { vi.resetModules(); delete window.gtag; });
+  afterEach(() => { delete window.gtag; vi.useRealTimers(); consent.allowed = true; });
+
+  it("preserva a ordem antes do gtag e esvazia uma vez após o SDK carregar", async () => {
+    const pixels = await import("./pixels");
+    pixels.trackEvent("page_view");
+    pixels._setCachedPixelSettings(ads());
+    pixels.setGoogleAdsTagState("loading");
+    window.gtag = vi.fn();
+    pixels.trackGoogleAdsConversion("sign_up");
+    expect(window.gtag).not.toHaveBeenCalled();
+    pixels.setGoogleAdsTagState("ready");
+    pixels.flushPendingGoogleAds();
+    expect(vi.mocked(window.gtag).mock.calls).toEqual([
+      ["event", "conversion", { send_to: "AW-123/page" }],
+      ["event", "conversion", { send_to: "AW-123/signup" }],
+    ]);
+  });
+
+  it("descarta eventos quando o SDK falha ou a fila vence", async () => {
+    const pixels = await import("./pixels");
+    vi.useFakeTimers();
+    pixels._setCachedPixelSettings(ads());
+    pixels.setGoogleAdsTagState("loading");
+    pixels.trackGoogleAdsConversion("purchase");
+    pixels.setGoogleAdsTagState("blocked");
+    pixels.setGoogleAdsTagState("loading");
+    pixels.trackGoogleAdsConversion("purchase");
+    vi.advanceTimersByTime(15001);
+    window.gtag = vi.fn();
+    pixels.setGoogleAdsTagState("ready");
+    expect(window.gtag).not.toHaveBeenCalled();
+  });
+
+  it("descarta o que estava na fila se o marketing for recusado antes do envio", async () => {
+    const pixels = await import("./pixels");
+    pixels._setCachedPixelSettings(ads());
+    pixels.setGoogleAdsTagState("loading");
+    pixels.trackGoogleAdsConversion("sign_up");
+    consent.allowed = false;
+    window.gtag = vi.fn();
+    pixels.setGoogleAdsTagState("ready");
+    consent.allowed = true;
+    pixels.flushPendingGoogleAds();
+    expect(window.gtag).not.toHaveBeenCalled();
+  });
+});
 
 const settings = {
   id: "pixel-settings",

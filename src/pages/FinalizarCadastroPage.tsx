@@ -8,6 +8,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { claimPendingSubscription, pollPendingApproved } from "@/services/paymentService";
+import { trackGoogleAdsConversion } from "@/lib/pixels";
 import { CONSENT_VERSION } from "@/hooks/useCookieConsent";
 import logo from "@/assets/logo.webp";
 
@@ -65,6 +66,7 @@ export default function FinalizarCadastroPage() {
     setSubmitting(true);
     try {
       const result = await claimPendingSubscription({ claim_token: token, password });
+      if (result.success) trackGoogleAdsConversion("sign_up");
       const { error } = await supabase.auth.signInWithPassword({ email: result.email, password });
       if (error) {
         toast.success("Conta criada! Faça login.");

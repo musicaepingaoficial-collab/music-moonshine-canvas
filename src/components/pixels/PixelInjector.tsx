@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { usePixelSettings } from "@/hooks/useSiteSettings";
-import { _setCachedPixelSettings, _setCachedUserData, flushPendingMetaEvents, initKwaiPixel } from "@/lib/pixels";
+import { _setCachedPixelSettings, _setCachedUserData, flushPendingMetaEvents, initKwaiPixel, setGoogleAdsTagState } from "@/lib/pixels";
 import { useCookieConsent } from "@/hooks/useCookieConsent";
 import { supabase } from "@/integrations/supabase/client";
 
@@ -44,6 +44,7 @@ function injectExternalScript(id: string, src: string) {
   s.async = true;
   s.src = src;
   document.head.appendChild(s);
+  return s;
 }
 
 
@@ -214,6 +215,9 @@ j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
     const ads =
       s?.google_ads_enabled && s?.google_ads_conversion_id && marketingOk ? s.google_ads_conversion_id : null;
 
+    if (ads) setGoogleAdsTagState("loading");
+    else if (s) setGoogleAdsTagState("blocked");
+
     if (!ga4 && !ads) {
       removeById(SCRIPT_IDS.gtag);
       removeById(SCRIPT_IDS.gtagInit);
@@ -221,7 +225,11 @@ j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
     }
 
     const primaryId = ga4 || ads!;
-    injectExternalScript(SCRIPT_IDS.gtag, `https://www.googletagmanager.com/gtag/js?id=${primaryId}`);
+    const script = injectExternalScript(SCRIPT_IDS.gtag, `https://www.googletagmanager.com/gtag/js?id=${primaryId}`);
+    if (ads) {
+      script.onload = () => { if (script.isConnected) setGoogleAdsTagState("ready"); };
+      script.onerror = () => { if (script.isConnected) setGoogleAdsTagState("blocked"); };
+    }
 
     const configs: string[] = [];
     if (ga4) configs.push(`gtag('config', '${ga4}');`);

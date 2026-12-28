@@ -9,7 +9,7 @@ import { validateCoupon } from "@/services/couponService";
 import { createPixPayment, getPaymentStatusById, processTransparentPayment } from "@/services/paymentService";
 import { toast } from "sonner";
 import { useAuth } from "@/hooks/useUser";
-import { trackEvent } from "@/lib/pixels";
+import { trackEvent, trackGoogleAdsConversion } from "@/lib/pixels";
 import { PixCountdown } from "@/components/subscription/PixCountdown";
 import { loadMercadoPagoSdk } from "@/lib/mercadoPagoLoader";
 
@@ -144,12 +144,21 @@ export function CheckoutForm({ planSlug, planName, planPrice, onBack, onSuccess,
 
   useEffect(() => {
     let interval: number;
+    let active = true;
+    const paymentId = pixData?.paymentId;
     // Automatic polling for Pix payment
-    if (status === "pending" && paymentMethod === "pix" && pixData?.paymentId) {
+    if (status === "pending" && paymentMethod === "pix" && paymentId) {
       interval = window.setInterval(async () => {
         try {
-          const res = await getPaymentStatusById(pixData.paymentId!);
-          if (res?.status === "approved") {
+          const res = await getPaymentStatusById(paymentId);
+          if (active && res?.status === "approved") {
+            active = false;
+            clearInterval(interval);
+            trackGoogleAdsConversion("purchase", {
+              value: planPrice,
+              currency: "BRL",
+              transaction_id: String(paymentId),
+            });
             toast.success("Pagamento confirmado automaticamente! Acesso liberado.");
             onSuccess();
           }
@@ -160,9 +169,10 @@ export function CheckoutForm({ planSlug, planName, planPrice, onBack, onSuccess,
     }
 
     return () => {
+      active = false;
       if (interval) clearInterval(interval);
     };
-  }, [status, paymentMethod, pixData?.paymentId, onSuccess]);
+  }, [status, paymentMethod, pixData?.paymentId, onSuccess, planPrice]);
 
   useEffect(() => {
     if (paymentMethod !== "card") {
